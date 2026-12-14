@@ -642,11 +642,15 @@ BLADE;
         $module = $request->input('module');
         $source = $request->input('source', 'email'); // 'email' or 'lcms'
         
-        $room = $request->input('room');
+        $room = trim((string)$request->input('room'));
         $class = trim((string)$request->input('class'));
         $lecturer = trim((string)$request->input('lecturer'));
         $period = $request->input('period');
         $subject = trim((string)$request->input('subject'));
+        $content = trim((string)$request->input('content'));
+        $isHomeroom = $module === 'homeroom'
+            || $request->boolean('is_homeroom')
+            || (bool) preg_match('/\bSHCN[A-Z0-9_-]*\b/i', "$room $subject $content");
 
         $bestLink = null;
         $bestScore = 0;
@@ -723,37 +727,72 @@ BLADE;
                         $department = trim((string)$request->input('department'));
                         $subjectCode = '';
                         if ($subject) {
-                            if (preg_match('/^([A-Z0-9]+)\\s*-/', $subject, $m)) {
+                            if (preg_match('/^([A-Z0-9]+)\s*-/', $subject, $m)) {
                                 $subjectCode = $m[1];
                             } else {
                                 $subjectCode = explode(' ', $subject)[0];
                             }
                         }
 
+                        // Với Lịch sinh hoạt chủ nhiệm online: trích mã sinh hoạt (vd: SHCN75)
+                        $homeroomCode = '';
+                        if ($isHomeroom) {
+                            foreach ([$room, $subject, $content] as $candidateText) {
+                                if ($candidateText && preg_match('/\b(SHCN[A-Z0-9_-]*)\b/i', $candidateText, $mShcn)) {
+                                    $homeroomCode = strtoupper($mShcn[1]);
+                                    break;
+                                }
+                            }
+                            if ($homeroomCode === '' && $room !== '' && !preg_match('/^(online|trực\s*tuyến)$/iu', $room)) {
+                                if (preg_match('/^([A-Z0-9_-]{3,})/i', $room, $mRoom)) {
+                                    $homeroomCode = strtoupper($mRoom[1]);
+                                }
+                            }
+                            if ($homeroomCode === '' && $subjectCode !== '') {
+                                $homeroomCode = $subjectCode;
+                            }
+                        }
+
                         $searchQueries = [];
-                        if ($subjectCode && $class && $lecturer && $department) {
-                            $searchQueries[] = trim("$subjectCode $class $lecturer $department");
-                        }
-                        if ($subjectCode && $class && $lecturer) {
-                            $searchQueries[] = trim("$subjectCode $class $lecturer");
-                        }
-                        if ($subjectCode && $class) {
-                            $searchQueries[] = trim("$subjectCode $class");
-                        }
-                        
-                        // Fallbacks (Các bộ lọc nới lỏng)
-                        if ($class && $lecturer) {
-                            $searchQueries[] = trim("$class $lecturer");
-                        }
-                        if ($subjectCode) {
-                            $searchQueries[] = trim($subjectCode); // Khôi phục tìm bằng Mã môn để gánh team cho search ngu của Moodle
+                        if ($isHomeroom && $homeroomCode !== '') {
+                            if ($class && $lecturer) {
+                                $searchQueries[] = trim("$homeroomCode $class $lecturer");
+                            }
+                            if ($class) {
+                                $searchQueries[] = trim("$homeroomCode $class");
+                            }
+                            if ($lecturer) {
+                                $searchQueries[] = trim("$homeroomCode $lecturer");
+                            }
+                            if ($class && $lecturer) {
+                                $searchQueries[] = trim("$class $lecturer");
+                            }
+                            $searchQueries[] = trim($homeroomCode);
+                        } else {
+                            if ($subjectCode && $class && $lecturer && $department) {
+                                $searchQueries[] = trim("$subjectCode $class $lecturer $department");
+                            }
+                            if ($subjectCode && $class && $lecturer) {
+                                $searchQueries[] = trim("$subjectCode $class $lecturer");
+                            }
+                            if ($subjectCode && $class) {
+                                $searchQueries[] = trim("$subjectCode $class");
+                            }
+                            
+                            // Fallbacks (Các bộ lọc nới lỏng)
+                            if ($class && $lecturer) {
+                                $searchQueries[] = trim("$class $lecturer");
+                            }
+                            if ($subjectCode) {
+                                $searchQueries[] = trim($subjectCode); // Khôi phục tìm bằng Mã môn để gánh team cho search ngu của Moodle
+                            }
                         }
                         
                         $searchQueries = array_values(array_filter(array_unique($searchQueries)));
                         
                         $logFile = storage_path('logs/lcms_debug.log');
                         file_put_contents($logFile, "=== BẮT ĐẦU TÌM KIẾM LCMS (" . date('Y-m-d H:i:s') . ") ===\n");
-                        file_put_contents($logFile, "Đã parse: SubCode='$subjectCode', Class='$class', Lec='$lecturer'\n", FILE_APPEND);
+                        file_put_contents($logFile, "Mode: " . ($isHomeroom ? "HOMEROOM (Code='$homeroomCode')" : "ONLINE (SubCode='$subjectCode')") . ", Class='$class', Lec='$lecturer'\n", FILE_APPEND);
                         file_put_contents($logFile, "Tổng cộng có " . count($searchQueries) . " lệnh tìm kiếm: " . implode(" | ", $searchQueries) . "\n\n", FILE_APPEND);
 
                         $bestLink = null;
@@ -810,16 +849,17 @@ BLADE;
                                             $htmlCourse = $htmlSearch;
                                         }
                                         
-                                        // KIỂM TRA ĐIỀU KIỆN TIÊN QUYẾT: Khóa học phải dành cho lớp này!
-                                        if ($class) {
-                                            $classCompact = preg_replace('/[\s\-]/', '', strtolower($class));
-                                            $courseText = preg_replace('/[\s\-]/', '', strtolower(strip_tags($htmlCourse)));
-                                            if (strpos($courseText, $classCompact) === false) {
-                                                file_put_contents($logFile, "      => BỎ QUA vì không khớp class '$class'\n", FILE_APPEND);
-                                                continue;
-                                            }
+                                        // KIỂM TRA ĐIỀU KIỆN TIÊN QUYẾT: Khóa học phải khớp lớp (hoặc mã sinh hoạt với SHCN)!
+                                        $courseText = preg_replace('/[\s\-]/', '', strtolower(strip_tags($htmlCourse)));
+                                        $classMatched = !$class || strpos($courseText, preg_replace('/[\s\-]/', '', strtolower($class))) !== false;
+                                        $homeroomMatched = $isHomeroom && $homeroomCode !== ''
+                                            && strpos($courseText, preg_replace('/[\s\-]/', '', strtolower($homeroomCode))) !== false;
+
+                                        if (!$classMatched && !$homeroomMatched) {
+                                            file_put_contents($logFile, "      => BỎ QUA vì không khớp class '$class'" . ($homeroomCode ? " và mã '$homeroomCode'" : "") . "\n", FILE_APPEND);
+                                            continue;
                                         }
-                                        file_put_contents($logFile, "      => CHẤP NHẬN CLASS!\n", FILE_APPEND);
+                                        file_put_contents($logFile, "      => CHẤP NHẬN (" . ($classMatched ? 'CLASS' : 'SHCN_CODE') . ")!\n", FILE_APPEND);
                                         
                                         $linkPositions = [];
         

@@ -2458,12 +2458,14 @@ export function monitoringSchedulesPage(config) {
                     },
                     body: JSON.stringify({
                         module: this.module,
+                        is_homeroom: this.module === 'homeroom' || !!this.isCurrentItemHomeroom,
                         source: source,
                         room: this.form.room || '',
                         class: this.form.class || '',
                         lecturer: this.form.lecturer_name || this.form.lecturer || '',
                         period: this.form.period || '',
                         subject: this.form.module_name || this.form.content || '',
+                        content: this.form.content || '',
                         department: this.form.department || ''
                     })
                 });
