@@ -1791,21 +1791,9 @@ export function monitoringSchedulesPage(config) {
             const badge = th.querySelector('.selection-filter-badge');
             const funnelSvg = th.querySelector('.btn-selection-filter svg');
             if (badge) {
-                if (this.selectionFilter === 'selected') {
-                    badge.textContent = `(${this.selectedRowIds.length})`;
-                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
-                    badge.classList.remove('hidden');
-                } else if (this.selectionFilter === 'unselected') {
-                    badge.textContent = '(Chưa)';
-                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
-                    badge.classList.remove('hidden');
-                } else if (this.selectionFilter === 'handled') {
-                    badge.textContent = `(${this.handledItemsCount})`;
-                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
-                    badge.classList.remove('hidden');
-                } else if (this.selectionFilter === 'unhandled') {
-                    badge.textContent = '(Chưa GN)';
-                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
+                if (this.selectionFilter !== 'all') {
+                    badge.textContent = String(this.filteredItems.length);
+                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900 whitespace-nowrap';
                     badge.classList.remove('hidden');
                 } else {
                     badge.classList.add('hidden');
