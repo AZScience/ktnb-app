@@ -17,7 +17,7 @@ class ScheduleMasterDataService
     /** @return array<string, mixed> */
     public function all(): array
     {
-        return Cache::remember('schedule:master-data:v4', 3600, function () {
+        return Cache::remember('schedule:master-data:v5', 3600, function () {
             $blockMap = [];
             foreach (BuildingBlock::orderBy('name')->get(['id', 'name', 'code', 'note']) as $block) {
                 $label = (string) $block->name;
@@ -37,11 +37,13 @@ class ScheduleMasterDataService
                 'blockMap' => $blockMap,
                 'departments' => Department::orderBy('name')->pluck('name')
                     ->map(fn ($name) => (string) $name)->values()->all(),
-                'rooms' => Classroom::orderBy('name')->get(['id', 'name', 'building_block_id'])
+                'rooms' => Classroom::orderBy('name')->get(['id', 'name', 'building_block_id', 'room_type', 'is_inactive'])
                     ->map(fn (Classroom $room) => [
                         'id' => (string) $room->id,
                         'name' => (string) $room->name,
                         'building_block_id' => $room->building_block_id,
+                        'room_type' => (string) ($room->room_type ?? ''),
+                        'is_inactive' => (bool) $room->is_inactive,
                     ])->values()->all(),
                 'lecturers' => Lecturer::orderBy('name')->pluck('name')
                     ->map(fn ($name) => (string) $name)->values()->all(),
@@ -52,5 +54,6 @@ class ScheduleMasterDataService
     public static function forget(): void
     {
         Cache::forget('schedule:master-data:v4');
+        Cache::forget('schedule:master-data:v5');
     }
 }

@@ -749,11 +749,35 @@ export function monitoringSchedulesPage(config) {
             const filterBuildings = f.buildings || [];
             const filterRooms = f.rooms || [];
             const excludedKeywords = ['trực tuyến', 'online', 'ngoài', 'ngoai', 'thực hành ngoài'];
+            const functionalRoomKeywords = [
+                'chức năng', 'văn phòng', 'vp ', 'vp.', 'phòng họp', 'họp ',
+                'kỹ thuật', 'server', 'kho', 'tuyển sinh', 'trung tâm',
+                'hành chính', 'bảo vệ', 'y tế', 'thư viện', 'căn tin',
+                'nhà xe', 'vệ sinh', 'phòng chờ', 'phòng gv', 'phòng giáo viên',
+                'ban giám hiệu', 'kế toán', 'tài chính', 'đào tạo', 'công tác sinh viên',
+                'tiếp sinh viên', 'bộ phận', 'phòng trực', 'khoa ',
+            ];
+            const allowedRoomTypes = ['lý thuyết', 'thực hành', 'phòng học', 'hội trường', 'lab', 'máy tính'];
 
             const freeItems = [];
             for (const room of rooms) {
+                if (room?.is_inactive) continue;
                 const roomName = String(room?.name || '').trim();
                 if (!roomName) continue;
+
+                const roomTypeLower = String(room?.room_type || '').trim().toLowerCase();
+                if (roomTypeLower && !allowedRoomTypes.some((t) => roomTypeLower.includes(t))) {
+                    continue;
+                }
+
+                const roomNameLower = roomName.toLowerCase();
+                if (functionalRoomKeywords.some((kw) => roomNameLower.includes(kw))) {
+                    continue;
+                }
+                // Loại các phòng chức năng chỉ đặt tên chữ không có mã số phòng học (vd: "NIIE")
+                if (!/\d/.test(roomName) && !/hội trường|xưởng|phòng học/i.test(roomName)) {
+                    continue;
+                }
 
                 const blockIdStr = room?.building_block_id != null ? String(room.building_block_id) : '';
                 const block = blockById[blockIdStr] || null;
