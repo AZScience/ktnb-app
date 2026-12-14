@@ -83,6 +83,12 @@
                         <input type="checkbox" x-model="includeHomeroom" @change="toggleIncludeFilter()" class="chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                         <span class="font-medium text-gray-800">Sinh hoạt</span>
                     </label>
+                    @if($module === 'in-person')
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700" title="Hiển thị các phòng không có dữ liệu lịch trong ngày">
+                        <input type="checkbox" x-model="includeFreeRooms" @change="toggleIncludeFilter()" class="chk-free-rooms rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                        <span class="font-medium text-gray-800">Phòng tự do</span>
+                    </label>
+                    @endif
                 </div>
                 @endif
             </h2>

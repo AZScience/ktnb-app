@@ -444,6 +444,7 @@ export function monitoringSchedulesPage(config) {
             || (config.module === 'in-person' && localStorage.getItem('nttu_in_person_include_exams') === '1'),
         includeHomeroom: localStorage.getItem(`nttu_${config.module}_include_homeroom`) === '1'
             || (config.module === 'in-person' && localStorage.getItem('nttu_in_person_include_homeroom') === '1'),
+        includeFreeRooms: config.module === 'in-person' && localStorage.getItem(`nttu_${config.module}_include_free_rooms`) === '1',
         filterPresets: savedPresets,
         presetNaming: false,
         presetName: '',
@@ -553,6 +554,7 @@ export function monitoringSchedulesPage(config) {
                 if (this.module === 'in-person' || this.module === 'online') {
                     if (this.includeExams) url += '&include_exams=1';
                     if (this.includeHomeroom) url += '&include_homeroom=1';
+                    if (this.module === 'in-person' && this.includeFreeRooms) url += '&include_free_rooms=1';
                 }
                 const fetchHeaders = {
                     Accept: 'application/json',
@@ -1742,9 +1744,15 @@ export function monitoringSchedulesPage(config) {
         toggleIncludeFilter() {
             localStorage.setItem(`nttu_${this.module}_include_exams`, this.includeExams ? '1' : '0');
             localStorage.setItem(`nttu_${this.module}_include_homeroom`, this.includeHomeroom ? '1' : '0');
+            if (this.module === 'in-person') {
+                localStorage.setItem(`nttu_${this.module}_include_free_rooms`, this.includeFreeRooms ? '1' : '0');
+            }
 
             document.querySelectorAll(`.${this.module}-chk-exams, .chk-exams`).forEach((el) => { el.checked = !!this.includeExams; });
             document.querySelectorAll(`.${this.module}-chk-homeroom, .chk-homeroom`).forEach((el) => { el.checked = !!this.includeHomeroom; });
+            if (this.module === 'in-person') {
+                document.querySelectorAll(`.${this.module}-chk-free-rooms, .chk-free-rooms`).forEach((el) => { el.checked = !!this.includeFreeRooms; });
+            }
 
             this.fetchScheduleData(this.date);
         },
@@ -1756,8 +1764,10 @@ export function monitoringSchedulesPage(config) {
             if (existing) {
                 const ce = existing.querySelector('.chk-exams');
                 const ch = existing.querySelector('.chk-homeroom');
+                const cf = existing.querySelector('.chk-free-rooms');
                 if (ce) ce.checked = !!this.includeExams;
                 if (ch) ch.checked = !!this.includeHomeroom;
+                if (cf) cf.checked = !!this.includeFreeRooms;
                 return;
             }
 
@@ -1767,6 +1777,13 @@ export function monitoringSchedulesPage(config) {
             if (!container) return;
 
             const examLabel = this.module === 'online' ? 'Lớp thi' : 'Phòng thi';
+            const freeRoomHtml = this.module === 'in-person'
+                ? `
+                <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700" title="Hiển thị các phòng không có dữ liệu lịch trong ngày">
+                    <input type="checkbox" class="${this.module}-chk-free-rooms chk-free-rooms rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                    <span class="font-medium text-gray-800">Phòng tự do</span>
+                </label>`
+                : '';
             const div = document.createElement('div');
             div.id = containerId;
             div.className = 'inline-flex items-center gap-2.5 ml-3 text-xs font-normal text-gray-700 select-none bg-blue-50/80 px-2.5 py-1 rounded-md border border-blue-200';
@@ -1780,9 +1797,11 @@ export function monitoringSchedulesPage(config) {
                     <input type="checkbox" class="${this.module}-chk-homeroom chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                     <span class="font-medium text-gray-800">Sinh hoạt</span>
                 </label>
+                ${freeRoomHtml}
             `;
             const chkExams = div.querySelector('.chk-exams');
             const chkHomeroom = div.querySelector('.chk-homeroom');
+            const chkFreeRooms = div.querySelector('.chk-free-rooms');
             chkExams.checked = !!this.includeExams;
             chkHomeroom.checked = !!this.includeHomeroom;
 
@@ -1794,6 +1813,13 @@ export function monitoringSchedulesPage(config) {
                 this.includeHomeroom = chkHomeroom.checked;
                 this.toggleIncludeFilter();
             };
+            if (chkFreeRooms) {
+                chkFreeRooms.checked = !!this.includeFreeRooms;
+                chkFreeRooms.onchange = () => {
+                    this.includeFreeRooms = chkFreeRooms.checked;
+                    this.toggleIncludeFilter();
+                };
+            }
 
             container.appendChild(div);
         },
@@ -1915,10 +1941,12 @@ export function monitoringSchedulesPage(config) {
         },
 
         async openModalWithDetail(mode, item) {
-            this.modalMode = mode;
+            const isFreeRoom = !!(item?.is_free_room || String(item?.id || '').startsWith('free-room-'));
+            const effectiveMode = isFreeRoom && mode === 'edit' ? 'add' : mode;
+            this.modalMode = effectiveMode;
             this.rowMenuOpen = null;
-            let source = item;
-            if (item?.id && (mode === 'edit' || mode === 'view') && this.detailUrl) {
+            let source = isFreeRoom ? { ...item, id: null, content: '' } : item;
+            if (!isFreeRoom && item?.id && (mode === 'edit' || mode === 'view') && this.detailUrl) {
                 try {
                     const url = this.detailUrl.replace('__ID__', encodeURIComponent(item.id));
                     const res = await fetch(url, {
