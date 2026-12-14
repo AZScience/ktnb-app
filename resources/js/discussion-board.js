@@ -109,9 +109,9 @@ export function registerDiscussionBoard(Alpine) {
         syncTimer: null,
 
         init() {
-            // Realtime sync định kỳ mỗi 15 giây
+            // Realtime sync định kỳ mỗi 8 giây khi tab đang mở
             this.syncTimer = setInterval(async () => {
-                if (this.saving || this.editingTitleId || this.editingContentId || this.commentEditorId || this.isAddOpen) {
+                if (document.hidden || this.saving || this.editingTitleId || this.editingContentId || this.commentEditorId || this.isAddOpen) {
                     return;
                 }
                 try {
@@ -127,7 +127,7 @@ export function registerDiscussionBoard(Alpine) {
                 } catch {
                     // ignore background sync error
                 }
-            }, 15000);
+            }, 8000);
         },
 
         destroy() {

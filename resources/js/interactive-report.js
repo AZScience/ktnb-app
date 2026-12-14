@@ -389,7 +389,11 @@ export function registerInteractiveReport(Alpine) {
             });
 
             if (this.$root && window.MutationObserver) {
-                const obs = new MutationObserver(() => this.syncPeriodSelectOptions());
+                let syncTimer = null;
+                const obs = new MutationObserver(() => {
+                    if (syncTimer) window.clearTimeout(syncTimer);
+                    syncTimer = window.setTimeout(() => this.syncPeriodSelectOptions(), 150);
+                });
                 obs.observe(this.$root, { childList: true, subtree: true });
             }
         },

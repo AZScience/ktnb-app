@@ -20,6 +20,10 @@
             <h2 class="text-xl font-semibold flex items-center gap-2 text-gray-800">
                 <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                 Tra cứu Lịch học
+                <span x-show="loading && currentItems.length > 0" x-cloak class="ml-2 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-600">
+                    <span class="h-1.5 w-1.5 animate-ping rounded-full bg-blue-500"></span>
+                    Đang cập nhật...
+                </span>
             </h2>
             <div class="flex items-center gap-2">
                 <button type="button" @click="filterOpen = true" class="rounded-md p-2 text-orange-500 hover:bg-orange-50" title="Bộ lọc nâng cao">
@@ -137,8 +141,8 @@
                     </th>
                 </tr>
             </thead>
-            <tbody>
-                <template x-if="loading">
+            <tbody :class="loading && currentItems.length > 0 ? 'opacity-60 transition-opacity' : ''">
+                <template x-if="loading && currentItems.length === 0">
                     <tr><td :colspan="visibleColumnKeys.length + 2" class="py-12 text-center text-gray-500">
                         <x-table-empty-state loading="true" />
                     </td></tr>

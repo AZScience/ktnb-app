@@ -55,15 +55,24 @@ export function registerHeader(Alpine) {
             if (this.routes.notifications) {
                 const loadNotifications = () => this.refreshNotifications();
                 if ('requestIdleCallback' in window) {
-                    window.requestIdleCallback(loadNotifications, { timeout: 2500 });
+                    window.requestIdleCallback(loadNotifications, { timeout: 1200 });
                 } else {
-                    window.setTimeout(loadNotifications, 1200);
+                    window.setTimeout(loadNotifications, 500);
                 }
 
-                // Poll ngầm định kỳ mỗi 45s để cập nhật số thông báo chưa đọc theo thời gian thực (realtime)
+                // Poll ngầm định kỳ mỗi 15s khi tab đang hiển thị + đồng bộ ngay khi quay lại tab
                 this.pollTimer = window.setInterval(() => {
-                    this.refreshNotifications();
-                }, 45000);
+                    if (!document.hidden) {
+                        this.refreshNotifications();
+                    }
+                }, 15000);
+
+                this._onVisibilityChange = () => {
+                    if (!document.hidden) {
+                        this.refreshNotifications();
+                    }
+                };
+                document.addEventListener('visibilitychange', this._onVisibilityChange);
             }
         },
 
@@ -71,6 +80,10 @@ export function registerHeader(Alpine) {
             if (this.pollTimer) {
                 window.clearInterval(this.pollTimer);
                 this.pollTimer = null;
+            }
+            if (this._onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this._onVisibilityChange);
+                this._onVisibilityChange = null;
             }
         },
 

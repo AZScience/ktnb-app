@@ -2411,7 +2411,7 @@ export function monitoringSchedulesPage(config) {
                 }
                 this.showToast(data.message, 'success');
                 this.clearLocalNoteDraftSilently();
-                setTimeout(() => this.closeModal(), 600);
+                setTimeout(() => this.closeModal(), 150);
             } catch (e) {
                 this.showToast(e.message, 'error');
             } finally {

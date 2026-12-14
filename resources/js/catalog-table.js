@@ -2101,7 +2101,7 @@ export function catalogTablePage(config) {
                 }
 
                 this.showToast(data.message);
-                setTimeout(() => this.closeModal(), 400);
+                setTimeout(() => this.closeModal(), 150);
             } catch (e) {
                 const message = e?.name === 'AbortError'
                     ? 'Lưu thất bại: máy chủ không phản hồi kịp thời.'

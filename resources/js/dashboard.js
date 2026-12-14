@@ -262,6 +262,51 @@ export function dashboardScheduleLookup(config) {
             if (this.advancedFilters.date && this.advancedFilters.date !== this.initialDateIso) {
                 this.onAdvancedDateChange(this.advancedFilters.date);
             }
+
+            // Đồng bộ lịch học ngầm mỗi 30 giây khi tab đang mở và ngay khi quay lại tab
+            this._syncTimer = window.setInterval(() => {
+                if (!document.hidden && !this.loading) {
+                    void this.refreshSchedulesSilent();
+                }
+            }, 30000);
+
+            this._onVisibilityChange = () => {
+                if (!document.hidden && !this.loading) {
+                    void this.refreshSchedulesSilent();
+                }
+            };
+            document.addEventListener('visibilitychange', this._onVisibilityChange);
+        },
+
+        destroy() {
+            if (this._syncTimer) {
+                window.clearInterval(this._syncTimer);
+                this._syncTimer = null;
+            }
+            if (this._onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this._onVisibilityChange);
+                this._onVisibilityChange = null;
+            }
+        },
+
+        async refreshSchedulesSilent() {
+            const isoDate = this.advancedFilters.date || this.initialDateIso;
+            if (!isoDate || !this.lookupUrl) return;
+            try {
+                const response = await fetch(`${this.lookupUrl}?date=${encodeURIComponent(isoDate)}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!response.ok) return;
+                const data = await response.json();
+                if (Array.isArray(data.rows)) {
+                    this.rows = data.rows;
+                }
+                if (Array.isArray(data.buildings)) {
+                    this.masterData = { ...this.masterData, buildings: data.buildings };
+                }
+            } catch (_) {
+                // ignore background sync error
+            }
         },
 
         persistAdvancedFilters() {

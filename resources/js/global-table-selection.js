@@ -466,27 +466,49 @@ export function scanAndEnhanceAllTables() {
 export function registerGlobalTableSelection(Alpine) {
     if (typeof window === 'undefined') return;
 
-    // Run on initial DOM readiness
+    let isScanning = false;
+    let scanTimer = null;
+
+    const scheduleScan = (delay = 120) => {
+        if (isScanning) return;
+        if (scanTimer) {
+            window.clearTimeout(scanTimer);
+        }
+        scanTimer = window.setTimeout(() => {
+            scanTimer = null;
+            if (isScanning) return;
+            isScanning = true;
+            try {
+                scanAndEnhanceAllTables();
+            } finally {
+                window.requestAnimationFrame(() => {
+                    isScanning = false;
+                });
+            }
+        }, delay);
+    };
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
-            setTimeout(scanAndEnhanceAllTables, 150);
-            setTimeout(scanAndEnhanceAllTables, 600);
+            scheduleScan(150);
+            window.setTimeout(() => scheduleScan(0), 650);
         });
     } else {
-        setTimeout(scanAndEnhanceAllTables, 150);
-        setTimeout(scanAndEnhanceAllTables, 600);
+        scheduleScan(150);
+        window.setTimeout(() => scheduleScan(0), 650);
     }
 
-    // Observe DOM mutations so tables loaded via AJAX, tab switching, or Alpine dynamic rendering are enhanced immediately
-    const observer = new MutationObserver(() => {
-        scanAndEnhanceAllTables();
+    const observer = new MutationObserver((mutations) => {
+        if (isScanning) return;
+        const hasRelevantNode = mutations.some((m) => m.addedNodes.length > 0);
+        if (!hasRelevantNode) return;
+        scheduleScan(150);
     });
 
-    observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-    });
-
-    // Also scan periodically as a fallback
-    setInterval(scanAndEnhanceAllTables, 1500);
+    if (document.body) {
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+        });
+    }
 }

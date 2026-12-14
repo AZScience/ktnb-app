@@ -78,49 +78,53 @@ class AppServiceProvider extends ServiceProvider
 
             $layoutShellViews = ['layouts.nttu', 'components.nttu-sidebar', 'components.nttu-header'];
             if (in_array($view->name(), $layoutShellViews, true)) {
-                $params = app(SystemParameterService::class)->all();
-                $bannerUrl = $params['bannerUrl'] ?: 'https://kiemtranoibo.ntt.edu.vn/wp-content/uploads/2025/09/PHONG-KIEM-TRA-NOI-BO.png';
-                $bannerHeight = (int) ($params['bannerHeight'] ?: 40);
+                $shellData = once(function () {
+                    $params = app(SystemParameterService::class)->all();
+                    $bannerUrl = $params['bannerUrl'] ?: 'https://kiemtranoibo.ntt.edu.vn/wp-content/uploads/2025/09/PHONG-KIEM-TRA-NOI-BO.png';
+                    $bannerHeight = (int) ($params['bannerHeight'] ?: 40);
 
-                $headerTitleText = !empty($params['headerTitleText']) ? $params['headerTitleText'] : 'CÔNG CỤ KIỂM SOÁT';
-                $headerTitleColor = !empty($params['headerTitleColor']) ? $params['headerTitleColor'] : '#111827';
-                $headerTitleFontSize = !empty($params['headerTitleFontSize']) ? $params['headerTitleFontSize'] : '20';
-                $headerTitleFontWeight = !empty($params['headerTitleFontWeight']) ? $params['headerTitleFontWeight'] : '700';
-                $headerTitleTransform = !empty($params['headerTitleTransform']) ? $params['headerTitleTransform'] : 'uppercase';
-                $headerTitleLetterSpacing = !empty($params['headerTitleLetterSpacing']) ? $params['headerTitleLetterSpacing'] : '0.05em';
-                $headerTitleStyle = !empty($params['headerTitleStyle']) ? $params['headerTitleStyle'] : 'normal';
-                $headerTitleEffect = !empty($params['headerTitleEffect']) ? $params['headerTitleEffect'] : 'none';
-                $headerTitleGradient = !empty($params['headerTitleGradient']) ? $params['headerTitleGradient'] : 'none';
-                $headerTitleGradientColor2 = !empty($params['headerTitleGradientColor2']) ? $params['headerTitleGradientColor2'] : '#06b6d4';
-                $headerTitleAnimation = !empty($params['headerTitleAnimation']) ? $params['headerTitleAnimation'] : 'none';
-                $headerTitleBadge = !empty($params['headerTitleBadge']) ? $params['headerTitleBadge'] : 'none';
+                    $headerTitleText = !empty($params['headerTitleText']) ? $params['headerTitleText'] : 'CÔNG CỤ KIỂM SOÁT';
+                    $headerTitleColor = !empty($params['headerTitleColor']) ? $params['headerTitleColor'] : '#111827';
+                    $headerTitleFontSize = !empty($params['headerTitleFontSize']) ? $params['headerTitleFontSize'] : '20';
+                    $headerTitleFontWeight = !empty($params['headerTitleFontWeight']) ? $params['headerTitleFontWeight'] : '700';
+                    $headerTitleTransform = !empty($params['headerTitleTransform']) ? $params['headerTitleTransform'] : 'uppercase';
+                    $headerTitleLetterSpacing = !empty($params['headerTitleLetterSpacing']) ? $params['headerTitleLetterSpacing'] : '0.05em';
+                    $headerTitleStyle = !empty($params['headerTitleStyle']) ? $params['headerTitleStyle'] : 'normal';
+                    $headerTitleEffect = !empty($params['headerTitleEffect']) ? $params['headerTitleEffect'] : 'none';
+                    $headerTitleGradient = !empty($params['headerTitleGradient']) ? $params['headerTitleGradient'] : 'none';
+                    $headerTitleGradientColor2 = !empty($params['headerTitleGradientColor2']) ? $params['headerTitleGradientColor2'] : '#06b6d4';
+                    $headerTitleAnimation = !empty($params['headerTitleAnimation']) ? $params['headerTitleAnimation'] : 'none';
+                    $headerTitleBadge = !empty($params['headerTitleBadge']) ? $params['headerTitleBadge'] : 'none';
 
-                $employee = Employee::query()->where('user_id', auth()->id())->first()
-                    ?? Employee::query()->where('email', auth()->user()->email)->first();
+                    $employee = Employee::query()->where('user_id', auth()->id())->first()
+                        ?? Employee::query()->where('email', auth()->user()->email)->first();
 
-                $employeePositionName = null;
-                if ($employee?->position) {
-                    $employeePositionName = Position::query()->find($employee->position)?->name ?? $employee->position;
-                }
+                    $employeePositionName = null;
+                    if ($employee?->position) {
+                        $employeePositionName = Position::query()->find($employee->position)?->name ?? $employee->position;
+                    }
 
-                $view->with(compact(
-                    'bannerUrl',
-                    'bannerHeight',
-                    'headerTitleText',
-                    'headerTitleColor',
-                    'headerTitleFontSize',
-                    'headerTitleFontWeight',
-                    'headerTitleTransform',
-                    'headerTitleLetterSpacing',
-                    'headerTitleStyle',
-                    'headerTitleEffect',
-                    'headerTitleGradient',
-                    'headerTitleGradientColor2',
-                    'headerTitleAnimation',
-                    'headerTitleBadge',
-                    'employee',
-                    'employeePositionName'
-                ));
+                    return compact(
+                        'bannerUrl',
+                        'bannerHeight',
+                        'headerTitleText',
+                        'headerTitleColor',
+                        'headerTitleFontSize',
+                        'headerTitleFontWeight',
+                        'headerTitleTransform',
+                        'headerTitleLetterSpacing',
+                        'headerTitleStyle',
+                        'headerTitleEffect',
+                        'headerTitleGradient',
+                        'headerTitleGradientColor2',
+                        'headerTitleAnimation',
+                        'headerTitleBadge',
+                        'employee',
+                        'employeePositionName'
+                    );
+                });
+
+                $view->with($shellData);
             }
 
             if (in_array($view->name(), ['layouts.nttu', 'components.nttu-header'], true)) {

@@ -178,9 +178,19 @@ export function registerMessaging(Alpine) {
                 this.openCompose();
             }
 
-            // Realtime sync hộp thư ngầm mỗi 20 giây
+            // Realtime sync hộp thư ngầm mỗi 5 giây khi tab đang mở + đồng bộ ngay khi quay lại tab
             if (this.routes?.dataUrl) {
-                this.syncTimer = setInterval(() => this.refreshMessages(), 20000);
+                this.syncTimer = setInterval(() => {
+                    if (!document.hidden) {
+                        this.refreshMessages();
+                    }
+                }, 5000);
+                this._onVisibilityChange = () => {
+                    if (!document.hidden) {
+                        this.refreshMessages();
+                    }
+                };
+                document.addEventListener('visibilitychange', this._onVisibilityChange);
             }
         },
 
@@ -188,6 +198,10 @@ export function registerMessaging(Alpine) {
             if (this.syncTimer) {
                 clearInterval(this.syncTimer);
                 this.syncTimer = null;
+            }
+            if (this._onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this._onVisibilityChange);
+                this._onVisibilityChange = null;
             }
         },
 

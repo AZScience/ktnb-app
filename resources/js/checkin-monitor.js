@@ -169,12 +169,26 @@ export function registerCheckinMonitor(Alpine) {
             this.$watch('currentPage', () => this.persistTablePrefs());
 
             if (this.routes.feed) {
-                this.refreshTimer = setInterval(() => this.refreshItems(), 60000);
+                this.refreshTimer = setInterval(() => {
+                    if (!document.hidden) {
+                        this.refreshItems();
+                    }
+                }, 15000);
+                this._onVisibilityChange = () => {
+                    if (!document.hidden) {
+                        this.refreshItems();
+                    }
+                };
+                document.addEventListener('visibilitychange', this._onVisibilityChange);
             }
         },
 
         destroy() {
             if (this.refreshTimer) clearInterval(this.refreshTimer);
+            if (this._onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this._onVisibilityChange);
+                this._onVisibilityChange = null;
+            }
         },
 
         statusLabel(status) {
