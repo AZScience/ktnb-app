@@ -11,6 +11,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BuildingBlockController;
 use App\Http\Controllers\ClassroomController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DigitalSignatureController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\DocumentLookupController;
@@ -264,6 +265,14 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::put('tools/announcements/{announcement}', [AnnouncementController::class, 'update'])->name('announcements.update');
     Route::delete('tools/announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('announcements.destroy');
 
+    Route::get('tools/digital-signatures', [DigitalSignatureController::class, 'index'])->name('digital-signatures.index');
+    Route::get('tools/digital-signatures/sources', [DigitalSignatureController::class, 'sourceOptions'])->name('digital-signatures.sources');
+    Route::post('tools/digital-signatures/profile', [DigitalSignatureController::class, 'saveProfile'])->name('digital-signatures.profile');
+    Route::post('tools/digital-signatures/sign', [DigitalSignatureController::class, 'sign'])->name('digital-signatures.sign');
+    Route::post('tools/digital-signatures/{signedDocument}/co-sign', [DigitalSignatureController::class, 'coSign'])->name('digital-signatures.co-sign');
+    Route::post('tools/digital-signatures/{signedDocument}/revoke', [DigitalSignatureController::class, 'revoke'])->name('digital-signatures.revoke');
+    Route::get('tools/digital-signatures/{signedDocument}/print', [DigitalSignatureController::class, 'printView'])->name('digital-signatures.print');
+
     Route::post('discussion', [DiscussionController::class, 'storeSection'])->name('discussion.store');
 
     Route::get('messaging', [MessagingController::class, 'index'])->name('messaging.index');
@@ -400,6 +409,10 @@ Route::get('/screenshots/{path}', function ($path) {
     }
     abort(404);
 })->where('path', '.*')->name('screenshots.file');
+
+Route::match(['GET', 'POST'], '/verify-signature/{code}', [DigitalSignatureController::class, 'verifyPublic'])
+    ->middleware('throttle:60,1')
+    ->name('digital-signatures.verify');
 
 Route::get('/automation/cron', [AutomationController::class, 'cronTick'])
     ->middleware('throttle:30,1')

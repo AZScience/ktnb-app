@@ -34,6 +34,7 @@ class RoutePermissionMap
         'project-files' => '/settings/project-files',
         'messaging' => '/messaging',
         'announcements' => '/tools/announcements',
+        'digital-signatures' => '/tools/digital-signatures',
     ];
 
     /** @var array<string, string> */
