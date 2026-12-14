@@ -1376,10 +1376,10 @@ export function monitoringSchedulesPage(config) {
         },
 
         buildingMatchesFilter(item, filterValue) {
-            const candidates = [item?.building, item?.building_label]
+            const candidates = [item?.building, item?.building_label, item?.building_code]
                 .filter((value) => value !== null && value !== undefined && String(value).trim() !== '')
-                .map((value) => String(value));
-            const filter = String(filterValue ?? '').trim();
+                .map((value) => String(value).trim().toLowerCase());
+            const filter = String(filterValue ?? '').trim().toLowerCase();
             if (!filter) return true;
             return candidates.some((value) => value === filter);
         },
@@ -1427,6 +1427,9 @@ export function monitoringSchedulesPage(config) {
                 if (!lecturers.some((l) => candidates.includes(l))) return false;
             }
             if (f.periodSession !== 'all') {
+                if (item?.is_free_room || String(item?.id || '').startsWith('free-room-')) {
+                    return true;
+                }
                 const parts = String(item.period || '').split(/→|->/).map((p) => parseInt(p.trim(), 10));
                 const start = parts[0];
                 if (Number.isNaN(start)) return false;

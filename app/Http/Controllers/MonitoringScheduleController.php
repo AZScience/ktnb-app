@@ -153,13 +153,19 @@ class MonitoringScheduleController extends Controller
             })
             ->map(function (Classroom $classroom) use ($date) {
                 $buildingName = trim((string) ($classroom->buildingBlock?->name ?? ''));
+                $buildingCode = trim((string) ($classroom->buildingBlock?->code ?? ''));
+                $resolvedBuilding = $buildingName !== '' ? $buildingName : $buildingCode;
+                $roomName = trim((string) $classroom->name);
 
                 return [
                     'id' => 'free-room-'.$classroom->id,
                     'is_free_room' => true,
                     'date' => $date,
-                    'building' => $buildingName,
-                    'room' => trim((string) $classroom->name),
+                    'building' => $resolvedBuilding,
+                    'building_label' => $resolvedBuilding,
+                    'building_code' => $buildingCode,
+                    'room' => $roomName,
+                    'room_label' => $roomName,
                     'period' => '',
                     'type' => (string) ($classroom->room_type ?? ''),
                     'department' => '',
