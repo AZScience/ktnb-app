@@ -886,12 +886,22 @@ export function monitoringSchedulesPage(config) {
             });
         },
 
+        get handledItemsCount() {
+            return (this.items || []).filter((item) => this.matchesAdvanced(item) && this.matchesColumnFilters(item) && this.isHandled(item)).length;
+        },
+
         get filteredItems() {
             const result = this.items.filter((item) => {
                 if (this.selectionFilter === 'selected' && !this.selectedRowIds.includes(item.id)) {
                     return false;
                 }
                 if (this.selectionFilter === 'unselected' && this.selectedRowIds.includes(item.id)) {
+                    return false;
+                }
+                if (this.selectionFilter === 'handled' && !this.isHandled(item)) {
+                    return false;
+                }
+                if (this.selectionFilter === 'unhandled' && this.isHandled(item)) {
                     return false;
                 }
                 return this.matchesAdvanced(item) && this.matchesColumnFilters(item);
@@ -1787,6 +1797,14 @@ export function monitoringSchedulesPage(config) {
                     badge.classList.remove('hidden');
                 } else if (this.selectionFilter === 'unselected') {
                     badge.textContent = '(Chưa)';
+                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
+                    badge.classList.remove('hidden');
+                } else if (this.selectionFilter === 'handled') {
+                    badge.textContent = `(${this.handledItemsCount})`;
+                    badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
+                    badge.classList.remove('hidden');
+                } else if (this.selectionFilter === 'unhandled') {
+                    badge.textContent = '(Chưa GN)';
                     badge.className = 'selection-filter-badge text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900';
                     badge.classList.remove('hidden');
                 } else {
