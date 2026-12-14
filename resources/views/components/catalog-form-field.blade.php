@@ -101,6 +101,10 @@
             </span>
         </label>
         <div x-show="fieldReadOnly('{{ $key }}')" x-cloak class="prose prose-sm max-w-none text-slate-800" x-html="form['{{ $key }}'] || ''"></div>
+        <div x-show="!fieldReadOnly('{{ $key }}') && ckeditorErrors['{{ $key }}']" x-cloak class="space-y-1">
+            <p class="text-xs text-amber-600">Trình soạn thảo nâng cao không tải được (<span x-text="ckeditorErrors['{{ $key }}']"></span>). Đang dùng ô nhập văn bản thường.</p>
+            <textarea rows="10" class="w-full rounded-md border border-slate-200 p-2 text-sm" x-model="form['{{ $key }}']"></textarea>
+        </div>
         <div x-show="!fieldReadOnly('{{ $key }}')" class="relative">
             <div x-show="ckeditorMounting"
                  x-cloak

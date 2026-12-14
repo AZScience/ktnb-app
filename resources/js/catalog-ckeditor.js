@@ -174,6 +174,8 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
 
         ckeditorMounting: false,
 
+        ckeditorErrors: {},
+
 
 
         scheduleCatalogCkeditorMount() {
@@ -206,7 +208,7 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
 
 
 
-            this.ckeditorMounting = true;
+            this.ckeditorErrors = {}; this.ckeditorMounting = true;
 
             state.promise = (async () => {
 
@@ -238,7 +240,7 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
 
                     if (!container) {
 
-                        console.error('CKEditor container not found', key);
+                        console.error('CKEditor container not found', key); this.ckeditorErrors = { ...this.ckeditorErrors, [key]: 'Không tìm thấy vùng soạn thảo.' };
 
                         continue;
 
@@ -276,7 +278,7 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
 
                     } catch (error) {
 
-                        console.error('CKEditor init failed', key, error);
+                        console.error('CKEditor init failed', key, error); this.ckeditorErrors = { ...this.ckeditorErrors, [key]: String(error?.message || error || 'Lỗi không xác định') };
 
                     }
 
