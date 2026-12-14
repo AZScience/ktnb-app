@@ -74,10 +74,36 @@ class StudentController extends Controller
 
     public function info(Request $request): JsonResponse
     {
-        $id = $request->query('id');
-        if (!$id) return response()->json(['item' => null]);
-        
-        $student = Student::where('id', $id)->orWhere('citizen_id', $id)->first();
+        $raw = trim((string) $request->query('id', ''));
+        if ($raw === '') {
+            return response()->json(['item' => null]);
+        }
+
+        $candidates = collect(explode(',', $raw))
+            ->map(fn ($v) => trim($v))
+            ->filter()
+            ->flatMap(function (string $code) {
+                $list = [$code];
+                $digits = preg_replace('/\D+/', '', $code) ?: '';
+                if ($digits !== '' && $digits !== $code) {
+                    $list[] = $digits;
+                }
+                $trimmedZeros = ltrim($digits, '0');
+                if ($trimmedZeros !== '' && strlen($trimmedZeros) >= 5 && $trimmedZeros !== $digits) {
+                    $list[] = $trimmedZeros;
+                }
+
+                return $list;
+            })
+            ->unique()
+            ->values()
+            ->all();
+
+        $student = Student::query()
+            ->whereIn('id', $candidates)
+            ->orWhereIn('citizen_id', $candidates)
+            ->first();
+
         return response()->json(['item' => $student]);
     }
 

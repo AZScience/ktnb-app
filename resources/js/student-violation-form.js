@@ -117,6 +117,7 @@ function violationFormatsForMode(mode, module) {
     }
 
     return [
+        F.QR_CODE,
         F.CODE_128,
         F.CODE_39,
         F.CODABAR,
@@ -253,7 +254,7 @@ export function violationFormState(config = {}) {
         violationScannerSuccess: false,
         violationScannerFocusActive: false,
         violationScannerFocusBox: null,
-        violationScannerMode: 'barcode',
+        violationScannerMode: 'all',
         violationDocumentExtracting: false,
         violationPhotoCameraOpen: false,
         violationPhotoCameraLabel: '',
@@ -276,7 +277,7 @@ export function violationFormState(config = {}) {
 export function violationFormMethods() {
     return {
         violationBuildStudentMap() {
-            const map = {};
+            const map = { ...(this.violationStudentMap || {}) };
             (this.violationStudents || []).forEach((student) => {
                 const id = String(student.id || '').trim().toLowerCase();
                 const citizen = String(student.citizen_id || student.identifier || '').trim().toLowerCase();
@@ -284,6 +285,66 @@ export function violationFormMethods() {
                 if (citizen) map[citizen] = student;
             });
             this.violationStudentMap = map;
+        },
+
+        violationCacheStudent(student, extraKeys = []) {
+            if (!student) {
+                return;
+            }
+            const map = { ...(this.violationStudentMap || {}) };
+            const id = String(student.id || '').trim().toLowerCase();
+            const citizen = String(student.citizen_id || student.identifier || '').trim().toLowerCase();
+            if (id) map[id] = student;
+            if (citizen) map[citizen] = student;
+            extraKeys.forEach((k) => {
+                const key = String(k || '').trim().toLowerCase();
+                if (key) map[key] = student;
+            });
+            this.violationStudentMap = map;
+        },
+
+        async violationLookupStudent(candidatesInput) {
+            const rawList = Array.isArray(candidatesInput) ? candidatesInput : [candidatesInput];
+            const candidates = [...new Set(
+                rawList
+                    .map((item) => String(item || '').trim().toLowerCase())
+                    .filter(Boolean),
+            )];
+
+            if (candidates.length === 0) {
+                return null;
+            }
+
+            this.violationBuildStudentMap();
+            const localMatch = violationFindStudent(this.violationStudentMap, candidates);
+            if (localMatch?.student) {
+                return localMatch;
+            }
+
+            try {
+                const query = candidates.join(',');
+                const res = await fetch(`/personnel/students-info?id=${encodeURIComponent(query)}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!res.ok) {
+                    return null;
+                }
+                const data = await res.json();
+                if (data?.item) {
+                    this.violationCacheStudent(data.item, candidates);
+                    const matchedCode = candidates.find((c) => {
+                        const sid = String(data.item.id || '').trim().toLowerCase();
+                        const cid = String(data.item.citizen_id || '').trim().toLowerCase();
+                        return c === sid || c === cid;
+                    }) || candidates[0];
+
+                    return { student: data.item, matchedCode };
+                }
+            } catch {
+                // ignore lookup network error
+            }
+
+            return null;
         },
 
         violationStudentCode() {
@@ -298,30 +359,19 @@ export function violationFormMethods() {
                 return;
             }
 
-            const student = this.violationStudentMap?.[code];
-            if (student) {
-                this.violationStudentInSystem = true;
-                this.violationStudentNotInSystem = false;
+            const match = await this.violationLookupStudent([code]);
+            if (this.violationStudentCode().toLowerCase() !== code) {
                 return;
             }
 
-            // Fetch from API
-            try {
-                const res = await fetch(`/personnel/students-info?id=${encodeURIComponent(code)}`);
-                if (!res.ok) return;
-                const data = await res.json();
-                
-                if (data.item) {
-                    if (!this.violationStudentMap) Object.assign(this, { violationStudentMap: {} });
-                    this.violationStudentMap[code] = data.item;
-                    this.violationApplyStudent(data.item);
-                    this.violationStudentInSystem = true;
-                    this.violationStudentNotInSystem = false;
-                } else {
-                    this.violationStudentInSystem = false;
-                    this.violationStudentNotInSystem = true;
-                }
-            } catch (err) {}
+            if (match?.student) {
+                this.violationApplyStudent(match.student);
+                this.violationStudentInSystem = true;
+                this.violationStudentNotInSystem = false;
+            } else {
+                this.violationStudentInSystem = false;
+                this.violationStudentNotInSystem = true;
+            }
         },
 
         violationStudentFieldEditable() {
@@ -338,7 +388,13 @@ export function violationFormMethods() {
             if (this.violationSearchStatus !== 'idle') {
                 this.violationSearchStatus = 'idle';
             }
-            this.violationResolveStudentState();
+            const rt = violationRuntime(this);
+            if (rt.resolveTimer) {
+                clearTimeout(rt.resolveTimer);
+            }
+            rt.resolveTimer = setTimeout(() => {
+                void this.violationResolveStudentState();
+            }, 300);
         },
 
         violationEnsureSelectOption(fieldKey, value) {
@@ -366,20 +422,20 @@ export function violationFormMethods() {
             }
         },
 
-        violationSearchStudent() {
+        async violationSearchStudent() {
             const code = this.violationStudentCode().toLowerCase();
             if (!code) {
                 this.showToast?.('Vui lòng nhập MSSV hoặc CCCD trước khi tìm.', 'error');
                 return;
             }
 
-            const student = this.violationStudentMap[code];
-            if (student) {
-                this.violationApplyStudent(student);
+            const match = await this.violationLookupStudent([code]);
+            if (match?.student) {
+                this.violationApplyStudent(match.student);
                 this.violationSearchStatus = 'success';
                 this.violationStudentInSystem = true;
                 this.violationStudentNotInSystem = false;
-                this.showToast?.(`Đã tìm thấy sinh viên: ${student.name} (${student.id})`);
+                this.showToast?.(`Đã tìm thấy sinh viên: ${match.student.name} (${match.student.id})`);
                 setTimeout(() => { this.violationSearchStatus = 'idle'; }, 2000);
             } else {
                 this.violationSearchStatus = 'error';
@@ -390,16 +446,15 @@ export function violationFormMethods() {
             }
         },
 
-        violationHandleScan(code, fromDocument = false) {
-            this.violationBuildStudentMap();
+        async violationHandleScan(code, fromDocument = false) {
             const parsed = violationParseScannedCode(code);
-            const match = violationFindStudent(this.violationStudentMap, parsed.candidates);
             const verb = fromDocument ? 'trích xuất' : 'quét';
+            const match = await this.violationLookupStudent(parsed.candidates);
 
             if (match?.student) {
                 this.violationApplyStudent(match.student);
                 if (parsed.isCCCD) {
-                    this.form.identifier = match.matchedCode;
+                    this.form.identifier = match.student.citizen_id || match.matchedCode || parsed.displayCode;
                 }
                 this.violationSearchStatus = 'success';
                 this.violationStudentInSystem = true;
@@ -423,7 +478,6 @@ export function violationFormMethods() {
             this.violationSearchStatus = 'error';
             this.violationStudentInSystem = false;
             this.violationStudentNotInSystem = true;
-            this.violationResolveStudentState();
             setTimeout(() => { this.violationSearchStatus = 'idle'; }, 3000);
         },
 
@@ -791,9 +845,7 @@ export function violationFormMethods() {
             }
         },
 
-        violationApplyExtractedCard(data, { closeScanner = false } = {}) {
-            this.violationBuildStudentMap();
-
+        async violationApplyExtractedCard(data, { closeScanner = false } = {}) {
             if (data.full_name) {
                 this.form.full_name = data.full_name;
             }
@@ -818,8 +870,13 @@ export function violationFormMethods() {
                 this.violationEnsureSelectOption('department', data.department);
             }
 
-            const lookupCode = String(data.student_id || data.citizen_id || '').trim().toLowerCase();
-            const student = lookupCode ? this.violationStudentMap?.[lookupCode] : null;
+            const lookupCandidates = [data.student_id, data.citizen_id]
+                .map((v) => String(v || '').trim())
+                .filter(Boolean);
+            const match = lookupCandidates.length > 0
+                ? await this.violationLookupStudent(lookupCandidates)
+                : null;
+            const student = match?.student || null;
 
             if (student) {
                 this.violationApplyStudent(student);
@@ -827,7 +884,7 @@ export function violationFormMethods() {
                 this.violationStudentInSystem = true;
                 this.violationStudentNotInSystem = false;
                 this.showToast?.(`Đã trích xuất thông tin · Tìm thấy: ${student.name} (${student.id})`);
-            } else if (lookupCode) {
+            } else if (lookupCandidates.length > 0) {
                 this.violationSearchStatus = 'error';
                 this.violationStudentInSystem = false;
                 this.violationStudentNotInSystem = true;
@@ -836,7 +893,6 @@ export function violationFormMethods() {
                 this.showToast?.(data.message || 'Đã trích xuất thông tin từ ảnh.');
             }
 
-            this.violationResolveStudentState();
             setTimeout(() => { this.violationSearchStatus = 'idle'; }, closeScanner ? 2000 : 3000);
 
             if (closeScanner) {
@@ -887,7 +943,7 @@ export function violationFormMethods() {
                     throw new Error(payload.message || 'Không trích xuất được thông tin từ ảnh.');
                 }
 
-                this.violationApplyExtractedCard(payload, { closeScanner });
+                await this.violationApplyExtractedCard(payload, { closeScanner });
             } catch (err) {
                 const message = String(err?.message || 'Không trích xuất được thông tin từ ảnh.');
                 this.violationScannerError = message;
@@ -1069,7 +1125,37 @@ export function violationFormMethods() {
                 return;
             }
 
-            await this.violationDecodeScannerImage(file);
+            this.violationScannerDecoding = true;
+            this.violationScannerError = null;
+            try {
+                const { decodeViolationImage } = await loadViolationCardScanner();
+                const decodedText = await decodeViolationImage(file, 'auto');
+                if (decodedText) {
+                    this.violationOnScannerDecoded(decodedText);
+                    return;
+                }
+            } catch {
+                // fallback sang AI bên dưới nếu không đọc được QR/Barcode
+            } finally {
+                this.violationScannerDecoding = false;
+            }
+
+            if (this.violationRoutes?.extractCard) {
+                try {
+                    const dataUrl = await readFileAsDataUrl(file);
+                    await this.violationExtractInfoFromImage(dataUrl, { closeScanner: true });
+                    return;
+                } catch (err) {
+                    const message = String(err?.message || 'Không đọc được thông tin từ ảnh.');
+                    this.violationScannerError = message;
+                    this.showToast?.(message, 'error');
+                    return;
+                }
+            }
+
+            const message = 'Không đọc được mã QR/Barcode trên ảnh. Hãy chụp lại rõ hơn, đủ sáng và giữ mã trong khung.';
+            this.violationScannerError = message;
+            this.showToast?.(message, 'error');
         },
 
         async violationPickPhoto(field, event) {
