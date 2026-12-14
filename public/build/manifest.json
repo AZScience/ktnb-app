@@ -7,8 +7,8 @@
     "file": "assets/ckeditor-compose-BoVrCdcF.css",
     "src": "_ckeditor-compose-BoVrCdcF.css"
   },
-  "_ckeditor-compose-CvOj3PFM.js": {
-    "file": "assets/ckeditor-compose-CvOj3PFM.js",
+  "_ckeditor-compose-CB1zYDa5.js": {
+    "file": "assets/ckeditor-compose-CB1zYDa5.js",
     "name": "ckeditor-compose",
     "css": [
       "assets/ckeditor-compose-BoVrCdcF.css"
@@ -22,15 +22,15 @@
     "file": "assets/nttu-table-messages-BUtStq4P.js",
     "name": "nttu-table-messages"
   },
-  "_xlsx-DKn3HQA3.js": {
-    "file": "assets/xlsx-DKn3HQA3.js",
+  "_xlsx-DlPTpXKP.js": {
+    "file": "assets/xlsx-DlPTpXKP.js",
     "name": "xlsx",
     "imports": [
-      "_ckeditor-compose-CvOj3PFM.js"
+      "_ckeditor-compose-CB1zYDa5.js"
     ]
   },
   "node_modules/html5-qrcode/esm/index.js": {
-    "file": "assets/esm-qxwa1KWO.js",
+    "file": "assets/esm-DV6CyHWb.js",
     "name": "esm",
     "src": "node_modules/html5-qrcode/esm/index.js",
     "isDynamicEntry": true,
@@ -48,7 +48,7 @@
     "isEntry": true
   },
   "resources/js/activity-log-settings.js": {
-    "file": "assets/activity-log-settings-DVQYpg6e.js",
+    "file": "assets/activity-log-settings-DZ9vKkGq.js",
     "name": "activity-log-settings",
     "src": "resources/js/activity-log-settings.js",
     "isDynamicEntry": true,
@@ -57,7 +57,7 @@
       "_chart-B_QsBYZz.js"
     ],
     "dynamicImports": [
-      "_xlsx-DKn3HQA3.js"
+      "_xlsx-DlPTpXKP.js"
     ]
   },
   "resources/js/ai-assistant.js": {
@@ -67,7 +67,7 @@
     "isDynamicEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-DhoPYDWI.js",
+    "file": "assets/app-xkUue-1g.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -96,7 +96,7 @@
     ]
   },
   "resources/js/backup-settings.js": {
-    "file": "assets/backup-settings-BLwTiUnR.js",
+    "file": "assets/backup-settings-PRJmxyzr.js",
     "name": "backup-settings",
     "src": "resources/js/backup-settings.js",
     "isDynamicEntry": true,
@@ -105,24 +105,24 @@
     ]
   },
   "resources/js/catalog-table.js": {
-    "file": "assets/catalog-table-BNX_P7SA.js",
+    "file": "assets/catalog-table-Dqrn1tae.js",
     "name": "catalog-table",
     "src": "resources/js/catalog-table.js",
     "isDynamicEntry": true,
     "imports": [
-      "_ckeditor-compose-CvOj3PFM.js",
+      "_ckeditor-compose-CB1zYDa5.js",
       "resources/js/app.js",
-      "_xlsx-DKn3HQA3.js",
+      "_xlsx-DlPTpXKP.js",
       "_nttu-table-messages-BUtStq4P.js"
     ],
     "dynamicImports": [
       "resources/js/catalog-table.js",
-      "_ckeditor-compose-CvOj3PFM.js",
-      "_xlsx-DKn3HQA3.js"
+      "_ckeditor-compose-CB1zYDa5.js",
+      "_xlsx-DlPTpXKP.js"
     ]
   },
   "resources/js/checkin-monitor.js": {
-    "file": "assets/checkin-monitor-CAguWGZ3.js",
+    "file": "assets/checkin-monitor-Dq0DQN3H.js",
     "name": "checkin-monitor",
     "src": "resources/js/checkin-monitor.js",
     "isDynamicEntry": true,
@@ -132,7 +132,7 @@
     ]
   },
   "resources/js/daily-report.js": {
-    "file": "assets/daily-report-BPuc0AYY.js",
+    "file": "assets/daily-report-DO_ENU8w.js",
     "name": "daily-report",
     "src": "resources/js/daily-report.js",
     "isDynamicEntry": true,
@@ -143,7 +143,7 @@
     ]
   },
   "resources/js/daily-schedule-settings.js": {
-    "file": "assets/daily-schedule-settings-Bceu6Mpy.js",
+    "file": "assets/daily-schedule-settings-WLK2SPes.js",
     "name": "daily-schedule-settings",
     "src": "resources/js/daily-schedule-settings.js",
     "isDynamicEntry": true,
@@ -152,7 +152,7 @@
     ]
   },
   "resources/js/dashboard.js": {
-    "file": "assets/dashboard-rJVK964C.js",
+    "file": "assets/dashboard-Cv9oB_lb.js",
     "name": "dashboard",
     "src": "resources/js/dashboard.js",
     "isDynamicEntry": true,
@@ -161,16 +161,16 @@
     ]
   },
   "resources/js/discussion-board.js": {
-    "file": "assets/discussion-board-Dz8TeudD.js",
+    "file": "assets/discussion-board-DmTXyZRN.js",
     "name": "discussion-board",
     "src": "resources/js/discussion-board.js",
     "isDynamicEntry": true,
     "imports": [
-      "_ckeditor-compose-CvOj3PFM.js"
+      "_ckeditor-compose-CB1zYDa5.js"
     ]
   },
   "resources/js/document-lookup.js": {
-    "file": "assets/document-lookup-UJakZXdV.js",
+    "file": "assets/document-lookup-BLbruNYJ.js",
     "name": "document-lookup",
     "src": "resources/js/document-lookup.js",
     "isDynamicEntry": true,
@@ -179,7 +179,7 @@
     ]
   },
   "resources/js/evidence-manager.js": {
-    "file": "assets/evidence-manager-DoVCNwuv.js",
+    "file": "assets/evidence-manager-BGYQYkdO.js",
     "name": "evidence-manager",
     "src": "resources/js/evidence-manager.js",
     "isDynamicEntry": true,
@@ -194,7 +194,7 @@
     "isDynamicEntry": true
   },
   "resources/js/interactive-report.js": {
-    "file": "assets/interactive-report-B7xo0yyA.js",
+    "file": "assets/interactive-report-D2TP0eVl.js",
     "name": "interactive-report",
     "src": "resources/js/interactive-report.js",
     "isDynamicEntry": true,
@@ -204,11 +204,11 @@
       "_nttu-table-messages-BUtStq4P.js"
     ],
     "dynamicImports": [
-      "_xlsx-DKn3HQA3.js"
+      "_xlsx-DlPTpXKP.js"
     ]
   },
   "resources/js/lecturer-portal.js": {
-    "file": "assets/lecturer-portal-BfhGoynx.js",
+    "file": "assets/lecturer-portal-DgXAEJMX.js",
     "name": "lecturer-portal",
     "src": "resources/js/lecturer-portal.js",
     "isDynamicEntry": true,
@@ -217,7 +217,7 @@
     ]
   },
   "resources/js/login.js": {
-    "file": "assets/login-ohJQ7ID9.js",
+    "file": "assets/login-Z-Mj79ki.js",
     "name": "login",
     "src": "resources/js/login.js",
     "isDynamicEntry": true,
@@ -226,17 +226,17 @@
     ]
   },
   "resources/js/messaging.js": {
-    "file": "assets/messaging-5l_7f43G.js",
+    "file": "assets/messaging-GfSl3GDc.js",
     "name": "messaging",
     "src": "resources/js/messaging.js",
     "isDynamicEntry": true,
     "imports": [
-      "_ckeditor-compose-CvOj3PFM.js",
+      "_ckeditor-compose-CB1zYDa5.js",
       "resources/js/app.js"
     ]
   },
   "resources/js/permission-settings.js": {
-    "file": "assets/permission-settings-DJW3WjWI.js",
+    "file": "assets/permission-settings-Bhs7yGQ3.js",
     "name": "permission-settings",
     "src": "resources/js/permission-settings.js",
     "isDynamicEntry": true,
@@ -245,7 +245,7 @@
     ]
   },
   "resources/js/profile-page.js": {
-    "file": "assets/profile-page-Bm7gw3lp.js",
+    "file": "assets/profile-page-B03puwsj.js",
     "name": "profile-page",
     "src": "resources/js/profile-page.js",
     "isDynamicEntry": true,
@@ -254,7 +254,7 @@
     ]
   },
   "resources/js/project-files.js": {
-    "file": "assets/project-files-BB1gphtP.js",
+    "file": "assets/project-files-CMqmcEYx.js",
     "name": "project-files",
     "src": "resources/js/project-files.js",
     "isDynamicEntry": true,
@@ -263,7 +263,7 @@
     ]
   },
   "resources/js/settings-page.js": {
-    "file": "assets/settings-page-Cm2SRzOE.js",
+    "file": "assets/settings-page-C5AKsInj.js",
     "name": "settings-page",
     "src": "resources/js/settings-page.js",
     "isDynamicEntry": true,

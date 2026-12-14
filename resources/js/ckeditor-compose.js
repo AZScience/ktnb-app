@@ -227,7 +227,38 @@ export async function mountComposeEditor(container, {
 
     const editor = await ClassicEditor.create(container, config);
 
-    editor.setData(initialData || '');
+    const plainFallback = (html) => {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = String(html || '');
+        const text = (tmp.innerText || tmp.textContent || '').trim();
+        const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+        return text
+            .split(/\n{1,}/)
+            .map((line) => `<p>${esc(line.trim())}</p>`)
+            .join('');
+    };
+
+    try {
+        editor.setData(initialData || '');
+    } catch (error) {
+        console.error('CKEditor setData failed, using plain-text fallback', error);
+        try {
+            editor.setData(plainFallback(initialData));
+        } catch (error2) {
+            console.error('CKEditor plain fallback failed', error2);
+        }
+    }
+
+    // Nếu dữ liệu gốc có nội dung nhưng editor vẫn trống (HTML không tương thích) -> dùng bản văn bản thuần.
+    if (initialData && String(initialData).trim() !== '' && editor.getData().trim() === '') {
+        try {
+            editor.setData(plainFallback(initialData));
+        } catch {
+            // ignore
+        }
+    }
+
     editor.model.document.on('change:data', () => {
         if (typeof onChange === 'function') {
             onChange(editor.getData());

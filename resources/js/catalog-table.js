@@ -2042,12 +2042,13 @@ export function catalogTablePage(config) {
                 let res;
                 try {
                     res = await fetch(url, {
-                        method,
+                        method: method === 'PUT' ? 'POST' : method,
                         signal: controller.signal,
                         headers: {
                             Accept: 'application/json',
                             'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest',
+                            ...(method === 'PUT' ? { 'X-HTTP-Method-Override': 'PUT' } : {}),
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
                         },
                         body: JSON.stringify(payload),
