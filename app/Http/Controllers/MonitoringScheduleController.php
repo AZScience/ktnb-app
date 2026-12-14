@@ -953,4 +953,22 @@ BLADE;
         $sourceName = $source === 'email' ? 'Email' : ($source === 'lcms' ? 'hệ thống E-Learning (LCMS)' : 'Email hoặc LCMS');
         return response()->json(['error' => "Không tìm thấy Link Google Meet nào từ $sourceName khớp với tiêu chí."], 404);
     }
+
+    public function fetchSvtxAudit(Request $request): JsonResponse
+    {
+        $result = app(SvtxLmsService::class)->fetchAuditInfo([
+            'date' => (string) $request->input('date', ''),
+            'room' => trim((string) $request->input('room', '')),
+            'class' => trim((string) $request->input('class', '')),
+            'lecturer' => trim((string) $request->input('lecturer', '')),
+            'period' => (string) $request->input('period', ''),
+            'subject' => trim((string) $request->input('subject', '')),
+        ]);
+
+        if (! $result['success']) {
+            return response()->json(['error' => $result['error'] ?: 'Không lấy được thông tin từ SVTX.'], 404);
+        }
+
+        return response()->json($result);
+    }
 }

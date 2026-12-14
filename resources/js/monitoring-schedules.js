@@ -1058,6 +1058,11 @@ export function monitoringSchedulesPage(config) {
             return ['homeroom', 'exams'].includes(this.currentItemModule) || ['homeroom', 'exams'].includes(this.module);
         },
 
+        get isCurrentItemSvtx() {
+            const classCode = String(this.form?.class || '').toUpperCase();
+            return classCode.includes('TX');
+        },
+
         get cameraModalTitle() {
             return this.currentItemModule === 'exams' || this.module === 'exams'
                 ? 'Chụp ảnh phiếu ghi nhận phòng thi'
@@ -2641,6 +2646,46 @@ export function monitoringSchedulesPage(config) {
         },
 
         isFetchingMeetLink: false,
+        isFetchingSvtxAudit: false,
+        async fetchSvtxAuditInfo() {
+            if (this.isFetchingSvtxAudit) return;
+            this.isFetchingSvtxAudit = true;
+            try {
+                const res = await fetch('/monitoring/fetch-svtx-audit', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    body: JSON.stringify({
+                        date: this.form.date || this.date || '',
+                        room: this.form.room || '',
+                        class: this.form.class || '',
+                        lecturer: this.form.lecturer_name || this.form.lecturer || '',
+                        period: this.form.period || '',
+                        subject: this.form.module_name || this.form.content || '',
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error || 'Không lấy được thông tin từ SVTX.');
+                }
+
+                this.form.incident_detail = data.detail_text || '';
+                if (this.showToast) {
+                    this.showToast(`Đã lấy thông tin từ SVTX (${data.status || 'Thành công'})!`, 'success');
+                }
+            } catch (e) {
+                if (this.showToast) {
+                    this.showToast(e.message || 'Lỗi khi lấy thông tin từ SVTX.', 'error');
+                }
+            } finally {
+                this.isFetchingSvtxAudit = false;
+            }
+        },
+
         async fetchMeetLinkFromEmail(source = 'email') {
             if (this.isFetchingMeetLink) return;
             this.isFetchingMeetLink = true;

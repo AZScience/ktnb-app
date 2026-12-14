@@ -40,7 +40,8 @@ class SvtxLmsService
                 ];
             }
 
-            $rows = $this->fetchScheduleRows($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            $pageData = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            $rows = $pageData['rows'];
             if (empty($rows)) {
                 return [
                     'link' => null,
@@ -88,6 +89,160 @@ class SvtxLmsService
         }
     }
 
+    /**
+     * Lấy thông tin chấm công buổi học từ SVTX (hình 2 -> hình 3 Đạt / hình 4 Có thiếu sót + Google Meet).
+     *
+     * @return array{
+     *     success: bool,
+     *     status: string,
+     *     detail_text: string,
+     *     google_meet: string,
+     *     deficiency_types: list<string>,
+     *     deficiency_note: string,
+     *     error: ?string
+     * }
+     */
+    public function fetchAuditInfo(array $criteria): array
+    {
+        $baseUrl = rtrim(trim((string) $this->parameters->get('svtxUrl', 'https://svtx.ntt.edu.vn')), '/');
+        $username = trim((string) $this->parameters->get('svtxUser', ''));
+        $password = (string) $this->parameters->get('svtxPass', '');
+
+        if ($baseUrl === '' || $username === '' || $password === '') {
+            return $this->auditError('Chưa cấu hình tài khoản Cổng LMS Đào tạo Từ xa (SVTX) trong Tham số hệ thống → Trang liên kết.');
+        }
+
+        try {
+            $client = $this->authenticate($baseUrl, $username, $password);
+            if (! $client) {
+                return $this->auditError('Đăng nhập Cổng SVTX thất bại. Vui lòng kiểm tra lại tài khoản/mật khẩu.');
+            }
+
+            $pageData = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            $rows = $pageData['rows'];
+            if (empty($rows)) {
+                return $this->auditError('Không có buổi học nào trên Cổng SVTX trong ngày đang xem.');
+            }
+
+            $bestRow = $this->pickBestRow($rows, $criteria);
+            if (! $bestRow) {
+                return $this->auditError('Không tìm thấy buổi học khớp lớp/học phần/giảng viên trên Cổng SVTX.');
+            }
+
+            $auditResultLabel = trim((string) ($bestRow['audit_result'] ?? ''));
+            $tableDeficiencyText = trim((string) ($bestRow['table_deficiency'] ?? ''));
+            if ($tableDeficiencyText === '—' || $tableDeficiencyText === '-') {
+                $tableDeficiencyText = '';
+            }
+
+            $modalInfo = [
+                'result' => null,
+                'deficiency_types' => [],
+                'deficiency_note' => '',
+                'google_meet' => '',
+            ];
+
+            if (! empty($bestRow['record_key']) && ! empty($pageData['snapshot']) && ! empty($pageData['csrf'])) {
+                $modalInfo = $this->fetchAuditModalData(
+                    $client,
+                    $baseUrl,
+                    $pageData['update_uri'],
+                    $pageData['csrf'],
+                    $pageData['snapshot'],
+                    (string) $bestRow['record_key'],
+                );
+            }
+
+            $resultCode = mb_strtolower(trim((string) ($modalInfo['result'] ?? '')));
+            $auditResultLower = mb_strtolower($auditResultLabel);
+
+            $isNotAudited = str_contains($auditResultLower, 'chưa chấm');
+            $isDeficient = str_contains($auditResultLower, 'thiếu sót')
+                || str_contains($auditResultLower, 'không đạt')
+                || ($resultCode !== '' && ! in_array($resultCode, ['ok', 'dat', 'pass', 'passed'], true));
+            $isPassed = ! $isNotAudited && ! $isDeficient
+                && (str_contains($auditResultLower, 'đạt') || in_array($resultCode, ['ok', 'dat', 'pass', 'passed'], true));
+
+            $googleMeet = trim((string) ($modalInfo['google_meet'] ?? ''));
+            $deficiencyTypes = $modalInfo['deficiency_types'] ?? [];
+            $deficiencyNote = trim((string) ($modalInfo['deficiency_note'] ?? ''));
+
+            if ($isPassed) {
+                return [
+                    'success' => true,
+                    'status' => 'Đạt',
+                    'detail_text' => 'Đạt',
+                    'google_meet' => $googleMeet,
+                    'deficiency_types' => [],
+                    'deficiency_note' => '',
+                    'error' => null,
+                ];
+            }
+
+            if ($isDeficient) {
+                $parts = [];
+                if (! empty($deficiencyTypes)) {
+                    $parts[] = 'Loại thiếu sót: '.implode(', ', $deficiencyTypes);
+                } elseif ($tableDeficiencyText !== '') {
+                    $parts[] = 'Thiếu sót: '.$tableDeficiencyText;
+                }
+                if ($deficiencyNote !== '') {
+                    $parts[] = 'Nội dung thiếu sót: '.$deficiencyNote;
+                }
+                if ($googleMeet !== '') {
+                    $parts[] = 'Google Meet: '.$googleMeet;
+                }
+
+                $detailText = ! empty($parts)
+                    ? implode(' | ', $parts)
+                    : 'Có thiếu sót';
+
+                return [
+                    'success' => true,
+                    'status' => 'Có thiếu sót',
+                    'detail_text' => $detailText,
+                    'google_meet' => $googleMeet,
+                    'deficiency_types' => $deficiencyTypes,
+                    'deficiency_note' => $deficiencyNote,
+                    'error' => null,
+                ];
+            }
+
+            // Chưa chấm công trên SVTX -> vẫn trả về thông tin Google Meet nếu có
+            $pendingText = $googleMeet !== ''
+                ? "Chưa chấm trên SVTX | Google Meet: {$googleMeet}"
+                : 'Chưa chấm trên SVTX';
+
+            return [
+                'success' => true,
+                'status' => 'Chưa chấm',
+                'detail_text' => $pendingText,
+                'google_meet' => $googleMeet,
+                'deficiency_types' => [],
+                'deficiency_note' => '',
+                'error' => null,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('SVTX audit info fetch failed: '.$e->getMessage());
+
+            return $this->auditError('Không thể lấy thông tin từ Cổng SVTX: '.$e->getMessage());
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function auditError(string $message): array
+    {
+        return [
+            'success' => false,
+            'status' => '',
+            'detail_text' => '',
+            'google_meet' => '',
+            'deficiency_types' => [],
+            'deficiency_note' => '',
+            'error' => $message,
+        ];
+    }
+
     private function authenticate(string $baseUrl, string $username, string $password): ?Client
     {
         $client = new Client([
@@ -131,9 +286,9 @@ class SvtxLmsService
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{rows: list<array<string, mixed>>, csrf: string, update_uri: string, snapshot: ?string}
      */
-    private function fetchScheduleRows(Client $client, string $baseUrl, string $dateInput = ''): array
+    private function fetchSchedulePage(Client $client, string $baseUrl, string $dateInput = ''): array
     {
         $url = $baseUrl.'/admin/cham-cong-lich-hoc';
         $isoDate = $this->normalizeIsoDate($dateInput);
@@ -143,12 +298,33 @@ class SvtxLmsService
 
         $res = $client->get($url, ['http_errors' => false]);
         if ($res->getStatusCode() >= 400) {
-            return [];
+            return ['rows' => [], 'csrf' => '', 'update_uri' => '/livewire/update', 'snapshot' => null];
         }
 
         $html = (string) $res->getBody();
+        $csrf = '';
+        if (preg_match('/<meta\s+name="csrf-token"\s+content="([^"]+)"/i', $html, $mCsrf)) {
+            $csrf = $mCsrf[1];
+        }
+
+        $updateUri = '/livewire/update';
+        if (preg_match('/data-update-uri="([^"]+)"/i', $html, $mUri)) {
+            $updateUri = $mUri[1];
+        }
+
+        $snapshot = null;
+        if (preg_match_all('/wire:snapshot="([^"]+)"/i', $html, $mSnaps)) {
+            foreach ($mSnaps[1] as $rawSnap) {
+                $decoded = html_entity_decode($rawSnap, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                if (str_contains($decoded, 'tableRecordsPerPage')) {
+                    $snapshot = $decoded;
+                    break;
+                }
+            }
+        }
+
         if (! preg_match('/<tbody[\s\S]*?<\/tbody>/i', $html, $tbodyMatch)) {
-            return [];
+            return ['rows' => [], 'csrf' => $csrf, 'update_uri' => $updateUri, 'snapshot' => $snapshot];
         }
 
         preg_match_all('/<tr[^>]*>([\s\S]*?)<\/tr>/i', $tbodyMatch[0], $trMatches);
@@ -158,31 +334,127 @@ class SvtxLmsService
             preg_match_all('/<td[^>]*>([\s\S]*?)<\/td>/i', $trHtml, $tdMatches);
             $cells = [];
             $vaoPhongUrl = null;
+            $recordKey = null;
 
             foreach ($tdMatches[1] as $tdHtml) {
                 $cells[] = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($tdHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
                 if (! $vaoPhongUrl && preg_match('/href="([^"]*\/vao-phong[^"]*)"/i', $tdHtml, $mHref)) {
                     $vaoPhongUrl = html_entity_decode($mHref[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 }
+                if (! $recordKey && preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")(\d+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
+                    $recordKey = $mKey[1];
+                }
             }
 
-            if (! $vaoPhongUrl) {
+            if (! $vaoPhongUrl && ! $recordKey) {
                 continue;
             }
 
-            // Cột Filament: [0]=checkbox, [1]=STT, [2]=Giờ học, [3]=Trạng thái, [4]=Lớp học phần, [5]=Giảng viên, [6]=Kết quả
+            // Cột Filament: [0]=checkbox, [1]=STT, [2]=Giờ học, [3]=Trạng thái, [4]=Lớp học phần, [5]=Giảng viên, [6]=Kết quả, [7]=Nội dung thiếu sót
             $rows[] = [
                 'time_period' => $cells[2] ?? '',
                 'status' => $cells[3] ?? '',
                 'course_info' => $cells[4] ?? '',
                 'lecturer' => $cells[5] ?? '',
                 'audit_result' => $cells[6] ?? '',
+                'table_deficiency' => $cells[7] ?? '',
                 'vao_phong_url' => $vaoPhongUrl,
+                'record_key' => $recordKey,
                 'raw_text' => implode(' ', $cells),
             ];
         }
 
-        return $rows;
+        return [
+            'rows' => $rows,
+            'csrf' => $csrf,
+            'update_uri' => $updateUri,
+            'snapshot' => $snapshot,
+        ];
+    }
+
+    /**
+     * @return array{result: ?string, deficiency_types: list<string>, deficiency_note: string, google_meet: string}
+     */
+    private function fetchAuditModalData(
+        Client $client,
+        string $baseUrl,
+        string $updateUri,
+        string $csrf,
+        string $snapshot,
+        string $recordKey,
+    ): array {
+        $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
+
+        $res = $client->post($updateUrl, [
+            'headers' => [
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'X-Livewire' => 'true',
+                'X-CSRF-TOKEN' => $csrf,
+            ],
+            'json' => [
+                '_token' => $csrf,
+                'components' => [[
+                    'snapshot' => $snapshot,
+                    'updates' => (object) [],
+                    'calls' => [[
+                        'path' => '',
+                        'method' => 'mountAction',
+                        'params' => ['audit', (object) [], ['recordKey' => $recordKey, 'table' => true]],
+                    ]],
+                ]],
+            ],
+            'http_errors' => false,
+        ]);
+
+        if ($res->getStatusCode() >= 400) {
+            return ['result' => null, 'deficiency_types' => [], 'deficiency_note' => '', 'google_meet' => ''];
+        }
+
+        $lwJson = json_decode((string) $res->getBody(), true);
+        $modalHtml = (string) ($lwJson['components'][0]['effects']['html'] ?? '');
+        $newSnap = json_decode((string) ($lwJson['components'][0]['snapshot'] ?? '{}'), true);
+
+        $formData = $newSnap['data']['mountedActions'][0][0]['data'][0] ?? [];
+        $result = isset($formData['result']) ? (string) $formData['result'] : null;
+        $deficiencyNote = trim((string) ($formData['deficiency_note'] ?? ''));
+
+        $rawTypeIds = $formData['deficiency_type_ids'][0] ?? [];
+        $selectedIds = is_array($rawTypeIds) ? array_map('strval', $rawTypeIds) : [];
+
+        // Trích nhãn checkbox Loại thiếu sót và dòng Google Meet từ HTML modal
+        $deficiencyTypes = [];
+        if ($modalHtml !== '' && ! empty($selectedIds)) {
+            if (preg_match_all('/<input[^>]*type="checkbox"[^>]*value="([^"]+)"[^>]*>[\s\S]{0,400}?<span[^>]*>([\s\S]*?)<\/span>/i', $modalHtml, $mCb, PREG_SET_ORDER)) {
+                $labelMap = [];
+                foreach ($mCb as $cb) {
+                    $val = trim($cb[1]);
+                    $lbl = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($cb[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                    if ($val !== '' && $lbl !== '') {
+                        $labelMap[$val] = $lbl;
+                    }
+                }
+                foreach ($selectedIds as $id) {
+                    if (isset($labelMap[$id])) {
+                        $deficiencyTypes[] = $labelMap[$id];
+                    }
+                }
+            }
+        }
+
+        $googleMeet = '';
+        if ($modalHtml !== '') {
+            if (preg_match('/Google\s+Meet\s*<\/[^>]+>\s*<[^>]+>([\s\S]*?)<\/[^>]+>/iu', $modalHtml, $mGm)) {
+                $googleMeet = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($mGm[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+            }
+        }
+
+        return [
+            'result' => $result,
+            'deficiency_types' => $deficiencyTypes,
+            'deficiency_note' => $deficiencyNote,
+            'google_meet' => $googleMeet,
+        ];
     }
 
     /**

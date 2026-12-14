@@ -180,6 +180,7 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::get('monitoring/external-practice', [MonitoringScheduleController::class, 'externalPractice'])->name('monitoring.external-practice.index');
     Route::get('monitoring/homeroom', [MonitoringScheduleController::class, 'homeroom'])->name('monitoring.homeroom.index');
     Route::post('monitoring/fetch-meet-link', [MonitoringScheduleController::class, 'fetchMeetLink'])->name('monitoring.schedules.fetch-meet-link');
+    Route::post('monitoring/fetch-svtx-audit', [MonitoringScheduleController::class, 'fetchSvtxAudit'])->name('monitoring.schedules.fetch-svtx-audit');
     Route::get('monitoring/{module}/data', [MonitoringScheduleController::class, 'data'])
         ->whereIn('module', ['online', 'in-person', 'exams', 'external-practice', 'homeroom'])
         ->name('monitoring.schedules.data');

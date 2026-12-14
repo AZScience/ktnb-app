@@ -834,10 +834,16 @@
                                     <div class="relative">
                                         <input x-model="form.incident_detail" :readonly="isViewMode" class="nttu-form-control w-full"
                                             :required="isIncidentDetailRequired && !isViewMode"
-                                            :class="!isViewMode && isCameraExtractSupported && 'pr-20'"
-                                            :placeholder="incidentDetailExtracting ? 'Đang đọc nội dung từ ảnh phiếu...' : ''">
+                                            :class="!isViewMode && (isCameraExtractSupported || isCurrentItemSvtx) && 'pr-24'"
+                                            :placeholder="isFetchingSvtxAudit ? 'Đang lấy thông tin từ SVTX...' : (incidentDetailExtracting ? 'Đang đọc nội dung từ ảnh phiếu...' : '')">
                                         <div x-show="!isViewMode" class="absolute inset-y-0 right-2 flex items-center gap-1">
-                                            <svg x-show="incidentDetailExtracting" x-cloak class="h-4 w-4 animate-spin text-orange-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+                                            <svg x-show="incidentDetailExtracting || isFetchingSvtxAudit" x-cloak class="h-4 w-4 animate-spin text-emerald-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+                                            <button type="button" x-show="!isFetchingSvtxAudit && isCurrentItemSvtx" x-cloak
+                                                class="inline-flex h-7 w-7 items-center justify-center rounded text-emerald-600 hover:bg-emerald-100"
+                                                @click="fetchSvtxAuditInfo()"
+                                                title="Lấy thông tin chấm công từ SVTX (svtx.ntt.edu.vn)">
+                                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+                                            </button>
                                             <button type="button" x-show="!incidentDetailExtracting && isCameraExtractSupported"
                                                 class="inline-flex h-7 w-7 items-center justify-center rounded text-orange-600 hover:bg-orange-100"
                                                 @click="openIncidentDetailCamera()"
