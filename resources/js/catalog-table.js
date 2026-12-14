@@ -846,6 +846,18 @@ export function catalogTablePage(config) {
             });
             if (this.serverPaginated && this.routes.list) {
                 this.fetchList();
+                // Đồng bộ ngầm định kỳ mỗi 30 giây khi tab đang mở và không mở modal
+                this._catalogSyncTimer = window.setInterval(() => {
+                    if (!document.hidden && !this.modalOpen && !this.deleteOpen && !this.importOpen && !this.saving && !this.loading) {
+                        void this.fetchList();
+                    }
+                }, 30000);
+                this._catalogVisibilitySync = () => {
+                    if (!document.hidden && !this.modalOpen && !this.deleteOpen && !this.importOpen && !this.saving && !this.loading) {
+                        void this.fetchList();
+                    }
+                };
+                document.addEventListener('visibilitychange', this._catalogVisibilitySync);
             }
             if (hasCkeditorField) {
                 const warmCkeditor = () => {
@@ -856,6 +868,17 @@ export function catalogTablePage(config) {
                 } else {
                     window.setTimeout(warmCkeditor, 1500);
                 }
+            }
+        },
+
+        destroy() {
+            if (this._catalogSyncTimer) {
+                window.clearInterval(this._catalogSyncTimer);
+                this._catalogSyncTimer = null;
+            }
+            if (this._catalogVisibilitySync) {
+                document.removeEventListener('visibilitychange', this._catalogVisibilitySync);
+                this._catalogVisibilitySync = null;
             }
         },
 

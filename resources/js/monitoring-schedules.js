@@ -518,6 +518,30 @@ export function monitoringSchedulesPage(config) {
                         this.persistAdvancedFilters();
                     }
                 }
+
+                // Đồng bộ realtime ngầm mỗi 20 giây khi tab đang mở và không mở modal
+                this._realtimeSyncTimer = window.setInterval(() => {
+                    if (!document.hidden && !this.modalOpen && !this.saving && !this.loading && !this.freeRoomsModalOpen) {
+                        void this.fetchScheduleData(this.date, { silent: true });
+                    }
+                }, 20000);
+                this._onVisibilitySync = () => {
+                    if (!document.hidden && !this.modalOpen && !this.saving && !this.loading) {
+                        void this.fetchScheduleData(this.date, { silent: true });
+                    }
+                };
+                document.addEventListener('visibilitychange', this._onVisibilitySync);
+            }
+        },
+
+        destroy() {
+            if (this._realtimeSyncTimer) {
+                window.clearInterval(this._realtimeSyncTimer);
+                this._realtimeSyncTimer = null;
+            }
+            if (this._onVisibilitySync) {
+                document.removeEventListener('visibilitychange', this._onVisibilitySync);
+                this._onVisibilitySync = null;
             }
         },
 
@@ -547,10 +571,12 @@ export function monitoringSchedulesPage(config) {
             }
         },
 
-        async fetchScheduleData(date) {
+        async fetchScheduleData(date, { silent = false } = {}) {
             const d = formatFilterDate(date) || this.date;
             if (!this.dataUrl || !d) return;
-            this.loading = true;
+            if (!silent) {
+                this.loading = true;
+            }
             try {
                 let url = `${this.dataUrl}?date=${encodeURIComponent(d)}`;
                 if (this.module === 'in-person' || this.module === 'online') {
@@ -617,22 +643,28 @@ export function monitoringSchedulesPage(config) {
                 this.items = applyLocalNotesToItems(this.module, combinedItems);
                 this.date = payload.date || d;
                 this.dateNotice = payload.dateNotice || '';
-                this.advancedFilters = normalizeAdvancedFilters(
-                    { ...this.advancedFilters, date: this.date },
-                    this.date,
-                );
-                this.persistAdvancedFilters();
-                this.currentPage = 1;
-                localStorage.setItem(pageKey, '1');
-                if (this.uiConfig.advancedDateReloads) {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('date', this.date);
-                    window.history.replaceState({}, '', url.toString());
+                if (!silent) {
+                    this.advancedFilters = normalizeAdvancedFilters(
+                        { ...this.advancedFilters, date: this.date },
+                        this.date,
+                    );
+                    this.persistAdvancedFilters();
+                    this.currentPage = 1;
+                    localStorage.setItem(pageKey, '1');
+                    if (this.uiConfig.advancedDateReloads) {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('date', this.date);
+                        window.history.replaceState({}, '', url.toString());
+                    }
                 }
             } catch (err) {
-                this.showToast(err.message || 'Lỗi tải dữ liệu', 'error');
+                if (!silent) {
+                    this.showToast(err.message || 'Lỗi tải dữ liệu', 'error');
+                }
             } finally {
-                this.loading = false;
+                if (!silent) {
+                    this.loading = false;
+                }
             }
         },
 

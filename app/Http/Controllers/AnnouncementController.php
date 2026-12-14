@@ -93,11 +93,22 @@ class AnnouncementController extends Controller
 
         return [
             'title' => trim($data['title']),
-            'body' => trim($data['body']),
+            'body' => $this->sanitizeHtml(trim($data['body'])),
             'is_active' => true,
             'published_from' => $this->parseOptionalDate($data['published_from'] ?? null, startOfDay: true),
             'published_until' => $this->parseOptionalDate($data['published_until'] ?? null, startOfDay: false),
         ];
+    }
+
+    private function sanitizeHtml(string $html): string
+    {
+        // Chặn Stored XSS: xóa thẻ nguy hiểm, thuộc tính on* và giao thức javascript:/vbscript:
+        $clean = preg_replace('/<\s*(script|style|iframe|object|embed|form|base|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/iu', '', $html) ?? $html;
+        $clean = preg_replace('/<\s*(script|style|iframe|object|embed|form|base|meta)\b[^>]*\/?\s*>/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/(href|src)\s*=\s*(["\'])\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"\']*\2/iu', '$1=$2#$2', $clean) ?? $clean;
+
+        return trim($clean);
     }
 
     private function nullableDateInput(mixed $value): ?string

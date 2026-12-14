@@ -17,7 +17,7 @@ class CkeditorUploadController extends Controller
             'upload' => [
                 'required',
                 File::types([
-                    'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg',
+                    'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp',
                     'mp4', 'webm',
                     'mp3', 'wav', 'ogg', 'm4a',
                     'pdf',
