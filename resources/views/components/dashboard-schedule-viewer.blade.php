@@ -173,7 +173,6 @@
                                 <template x-if="key === 'status'">
                                     <div class="flex flex-col items-start gap-1 text-left">
                                         <span class="text-left" x-text="cellValue(row, key)"></span>
-                                        <span x-show="row.incident" class="inline-flex w-fit rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-medium text-white" x-text="row.incident"></span>
                                     </div>
                                 </template>
                                 <template x-if="key !== 'period' && key !== 'room' && key !== 'status'">
