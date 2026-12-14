@@ -1059,8 +1059,8 @@ export function monitoringSchedulesPage(config) {
         },
 
         get isCurrentItemSvtx() {
-            const classCode = String(this.form?.class || '').toUpperCase();
-            return classCode.includes('TX');
+            const combined = `${this.form?.class || ''} ${this.form?.room || ''} ${this.form?.content || ''}`.toUpperCase();
+            return combined.includes('TX');
         },
 
         get cameraModalTitle() {
@@ -1137,9 +1137,19 @@ export function monitoringSchedulesPage(config) {
                     if (btnContainer) {
                         const isSupported = ['exams', 'homeroom'].includes(targetModule) || ['exams', 'homeroom'].includes(this.module);
 
+                        const svtxBtn = btnContainer.querySelector('.btn-svtx-audit');
+                        if (svtxBtn) {
+                            if (this.isCurrentItemSvtx && !this.isViewMode && !this.isFetchingSvtxAudit) {
+                                detailInput.classList.add('pr-24');
+                                svtxBtn.style.setProperty('display', 'inline-flex', 'important');
+                            } else {
+                                svtxBtn.style.display = 'none';
+                            }
+                        }
+
                         if (isSupported && !this.isViewMode) {
                             detailInput.classList.add('pr-20');
-                            const bladeButtons = btnContainer.querySelectorAll('button:not(.btn-incident-camera-dynamic):not(.btn-incident-upload-dynamic)');
+                            const bladeButtons = btnContainer.querySelectorAll('button:not(.btn-incident-camera-dynamic):not(.btn-incident-upload-dynamic):not(.btn-svtx-audit)');
                             if (bladeButtons.length > 0) {
                                 bladeButtons.forEach((btn) => {
                                     btn.style.setProperty('display', 'inline-flex', 'important');
@@ -1185,7 +1195,7 @@ export function monitoringSchedulesPage(config) {
                             const dynUp = btnContainer.querySelector('.btn-incident-upload-dynamic');
                             if (dynCam) dynCam.style.display = 'none';
                             if (dynUp) dynUp.style.display = 'none';
-                            const bladeButtons = btnContainer.querySelectorAll('button:not(.btn-incident-camera-dynamic):not(.btn-incident-upload-dynamic)');
+                            const bladeButtons = btnContainer.querySelectorAll('button:not(.btn-incident-camera-dynamic):not(.btn-incident-upload-dynamic):not(.btn-svtx-audit)');
                             bladeButtons.forEach((btn) => {
                                 btn.style.display = 'none';
                             });
