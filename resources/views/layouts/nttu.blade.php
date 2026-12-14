@@ -75,21 +75,21 @@
                 @endphp
 
                 @if ($mainHeadingLabel !== '' && ! View::hasSection('hide-page-heading'))
+                    @php
+                        $explicitDescription = View::hasSection('page-description')
+                            ? trim(strip_tags(View::yieldContent('page-description')))
+                            : '';
+                        $resolvedDescription = $explicitDescription !== ''
+                            ? $explicitDescription
+                            : ($pageTitleIsSubtitle ? $pageTitleLabel : PageHeading::defaultDescription($mainHeadingLabel));
+                    @endphp
                     <div class="mb-4">
-                        @if ($showPageTitleHeading && $pageSectionLabel !== '' && $pageSectionLabel !== $pageTitleLabel)
-                            <div class="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                <x-nttu-page-heading-icon :label="$pageSectionLabel" size="sm" />
-                                <span class="page-section-title">{{ $pageSectionLabel }}</span>
-                            </div>
-                        @endif
                         <div class="flex items-center gap-3">
                             <x-nttu-page-heading-icon :label="$mainHeadingLabel" />
                             <div>
                                 <h1 class="text-2xl font-bold tracking-tight text-gray-900 page-section-title">{{ $mainHeadingLabel }}</h1>
-                                @hasSection('page-description')
-                                    <p class="mt-1 text-sm text-gray-500 i18n-auto">@yield('page-description')</p>
-                                @elseif ($pageTitleIsSubtitle)
-                                    <p class="mt-1 text-sm text-gray-500 i18n-auto">{{ $pageTitleLabel }}</p>
+                                @if ($resolvedDescription !== '')
+                                    <p class="mt-1 text-sm text-gray-500 i18n-auto">{{ $resolvedDescription }}</p>
                                 @endif
                             </div>
                         </div>
