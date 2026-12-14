@@ -4,16 +4,7 @@
 @section('page-title', 'Quản lý Minh chứng')
 @section('page-description', 'Kho lưu trữ tập trung tất cả hình ảnh và tài liệu minh chứng từ các hoạt động giám sát.')
 @section('content')
-<div x-data="evidenceManager(@js($pageConfig))" class="space-y-6">
-  <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-end">
-    <div class="flex items-center gap-1 self-start rounded-lg border bg-white p-1 shadow-sm">
-      <button type="button" @click="viewMode = 'grid'" class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold"
-        :class="viewMode === 'grid' ? 'bg-[var(--nttu-primary)] text-white' : 'text-gray-600 hover:bg-slate-50'">Lưới</button>
-      <button type="button" @click="viewMode = 'list'" class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold"
-        :class="viewMode === 'list' ? 'bg-[var(--nttu-primary)] text-white' : 'text-gray-600 hover:bg-slate-50'">Danh sách</button>
-    </div>
-  </div>
-
+<div x-data="evidenceManager(@js($pageConfig))" class="space-y-4">
   <div class="nttu-card p-4 shadow-sm">
     <div class="flex flex-wrap items-center gap-3">
       <div class="relative min-w-[200px] flex-1">
@@ -33,8 +24,16 @@
       </select>
       <input type="date" x-model="filterDate" @change="currentPage = 1" class="h-10 rounded-md border border-slate-200 px-3 text-sm">
       <button type="button" x-show="hasActiveFilters" @click="clearFilters()" class="text-sm font-medium text-red-600 hover:bg-red-50 rounded-md px-2 h-10">Xóa lọc</button>
-      <div class="ml-auto rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-gray-600">
-        Tổng cộng: <span class="font-bold text-blue-600" x-text="filteredItems.length"></span> minh chứng
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <div class="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-gray-600">
+          Tổng cộng: <span class="font-bold text-blue-600" x-text="filteredItems.length"></span> minh chứng
+        </div>
+        <div class="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+          <button type="button" @click="viewMode = 'grid'" class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition"
+            :class="viewMode === 'grid' ? 'bg-[var(--nttu-primary)] text-white shadow-sm' : 'text-gray-600 hover:bg-white'">Lưới</button>
+          <button type="button" @click="viewMode = 'list'" class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition"
+            :class="viewMode === 'list' ? 'bg-[var(--nttu-primary)] text-white shadow-sm' : 'text-gray-600 hover:bg-white'">Danh sách</button>
+        </div>
       </div>
     </div>
   </div>
