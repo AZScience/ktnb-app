@@ -2655,6 +2655,7 @@ export function monitoringSchedulesPage(config) {
                         module: this.module,
                         is_homeroom: this.module === 'homeroom' || !!this.isCurrentItemHomeroom,
                         source: source,
+                        date: this.form.date || this.date || '',
                         room: this.form.room || '',
                         class: this.form.class || '',
                         lecturer: this.form.lecturer_name || this.form.lecturer || '',

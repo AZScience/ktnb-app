@@ -15,6 +15,7 @@ use App\Services\ScheduleExcelService;
 use App\Services\ScheduleLocationService;
 use App\Services\ScheduleMasterDataService;
 use App\Services\ScheduleRoomChecklistExportService;
+use App\Services\SvtxLmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -655,6 +656,30 @@ BLADE;
         $bestLink = null;
         $bestScore = 0;
         $newestTime = 0;
+
+        // --- NGUỒN 3: TÌM TRONG CỔNG LMS ĐÀO TẠO TỪ XA (SVTX) ---
+        if ($source === 'svtx') {
+            $svtxResult = app(SvtxLmsService::class)->findMeetLink([
+                'date' => (string) $request->input('date', ''),
+                'room' => $room,
+                'class' => $class,
+                'lecturer' => $lecturer,
+                'period' => $period,
+                'subject' => $subject,
+            ]);
+
+            if (! empty($svtxResult['link'])) {
+                return response()->json([
+                    'link' => $svtxResult['link'],
+                    'score' => $svtxResult['score'] ?? 10,
+                    'svtx_row' => $svtxResult['row'] ?? null,
+                ]);
+            }
+
+            return response()->json([
+                'error' => $svtxResult['error'] ?: 'Không tìm thấy Link Google Meet nào trên Cổng LMS Đào tạo Từ xa (SVTX).',
+            ], 404);
+        }
 
         // --- NGUỒN 1: TÌM TRONG EMAIL (Google Apps Script) ---
         if ($source === 'email' || $source === 'both') {

@@ -583,6 +583,33 @@
                     <input type="password" class="nttu-form-control w-full" x-model="localParams.lcmsPass" placeholder="Mật khẩu...">
                 </div>
             </div>
+
+            <hr class="my-4 border-slate-200">
+
+            <div class="flex items-center gap-4">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
+                    <x-form-field-icon name="globe" tone="emerald" class="h-5 w-5" />
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">Cổng LMS Đào tạo Từ xa (SVTX)</h3>
+                    <p class="text-sm text-gray-500">Cấu hình tài khoản Portal Giảng viên để lấy Link Google Meet và dữ liệu từ trang Chấm công lịch học (<strong>svtx.ntt.edu.vn</strong>).</p>
+                </div>
+            </div>
+            <div>
+                <x-form-label icon="link" tone="blue">Đường dẫn cổng LMS Từ xa (URL)</x-form-label>
+                <input type="text" class="nttu-form-control w-full" x-model="localParams.svtxUrl" placeholder="https://svtx.ntt.edu.vn">
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <x-form-label icon="user" tone="emerald">Mã cán bộ / Tên đăng nhập</x-form-label>
+                    <input type="text" class="nttu-form-control w-full" x-model="localParams.svtxUser" placeholder="Nhập mã cán bộ...">
+                </div>
+                <div>
+                    <x-form-label icon="key" tone="red">Mật khẩu</x-form-label>
+                    <input type="password" class="nttu-form-control w-full" x-model="localParams.svtxPass" placeholder="Nhập mật khẩu...">
+                </div>
+            </div>
+
             <div class="rounded bg-slate-50 p-4 border border-slate-200 mt-2 text-sm text-slate-700">
                 <p><strong>Lưu ý:</strong> Mật khẩu bạn nhập ở đây sẽ được lưu trữ dưới dạng bản rõ (plaintext) trong cơ sở dữ liệu để hệ thống có thể giả lập thao tác đăng nhập. Vui lòng sử dụng tài khoản chung / tài khoản dành riêng cho bot nếu có thể.</p>
             </div>
