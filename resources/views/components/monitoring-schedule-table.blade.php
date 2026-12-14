@@ -1014,13 +1014,12 @@
                             <th class="px-4 py-2.5 text-left">Dãy nhà</th>
                             <th class="px-4 py-2.5 text-left">Phòng</th>
                             <th class="px-4 py-2.5 text-left">Trạng thái</th>
-                            <th class="w-28 px-3 py-2.5 text-center">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 bg-white">
                         <template x-if="filteredFreeRoomItems.length === 0">
                             <tr>
-                                <td colspan="5" class="py-10 text-center text-sm text-gray-500">
+                                <td colspan="4" class="py-10 text-center text-sm text-gray-500">
                                     Không có phòng tự do nào phù hợp với điều kiện lọc.
                                 </td>
                             </tr>
@@ -1031,14 +1030,7 @@
                                 <td class="px-4 py-2 font-medium text-gray-700" x-text="item.building || '—'"></td>
                                 <td class="px-4 py-2 font-bold text-blue-600" x-text="item.room"></td>
                                 <td class="px-4 py-2">
-                                    <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">Phòng tự do</span>
-                                </td>
-                                <td class="px-3 py-2 text-center">
-                                    <button type="button"
-                                        @click="freeRoomsModalOpen = false; openModal('edit', item)"
-                                        class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100">
-                                        Ghi nhận
-                                    </button>
+                                    <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">Phòng trống</span>
                                 </td>
                             </tr>
                         </template>
