@@ -6,6 +6,7 @@ use App\Http\Controllers\CkeditorUploadController;
 use App\Http\Controllers\ApiDocumentationController;
 use App\Http\Controllers\AssetCheckController;
 use App\Http\Controllers\AssetReceptionController;
+use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BuildingBlockController;
 use App\Http\Controllers\ClassroomController;
@@ -181,6 +182,7 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::get('monitoring/homeroom', [MonitoringScheduleController::class, 'homeroom'])->name('monitoring.homeroom.index');
     Route::post('monitoring/fetch-meet-link', [MonitoringScheduleController::class, 'fetchMeetLink'])->name('monitoring.schedules.fetch-meet-link');
     Route::post('monitoring/fetch-svtx-audit', [MonitoringScheduleController::class, 'fetchSvtxAudit'])->name('monitoring.schedules.fetch-svtx-audit');
+    Route::post('monitoring/automation/run/{task}', [AutomationController::class, 'runMonitoringBatch'])->name('monitoring.automation.run');
     Route::get('monitoring/{module}/data', [MonitoringScheduleController::class, 'data'])
         ->whereIn('module', ['online', 'in-person', 'exams', 'external-practice', 'homeroom'])
         ->name('monitoring.schedules.data');
@@ -242,6 +244,9 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::post('settings/parameters/verify/ai', [SystemParameterController::class, 'verifyAi'])->name('parameters.verify.ai');
     Route::post('settings/parameters/verify/email', [SystemParameterController::class, 'verifyEmail'])->name('parameters.verify.email');
     Route::post('settings/parameters/verify/lecturer-portal', [SystemParameterController::class, 'verifyLecturerPortal'])->name('parameters.verify.lecturer-portal');
+    Route::get('settings/parameters/automation/status', [AutomationController::class, 'status'])->name('parameters.automation.status');
+    Route::post('settings/parameters/automation/run/{task}', [AutomationController::class, 'runTask'])->name('parameters.automation.run');
+    Route::post('settings/parameters/automation/regenerate-token', [AutomationController::class, 'regenerateToken'])->name('parameters.automation.regenerate-token');
 
     Route::get('monitoring/evidence', [EvidenceController::class, 'index'])->name('monitoring.evidence.index');
     Route::get('monitoring/evidence/data', [EvidenceController::class, 'data'])->name('monitoring.evidence.data');
@@ -395,6 +400,10 @@ Route::get('/screenshots/{path}', function ($path) {
     }
     abort(404);
 })->where('path', '.*')->name('screenshots.file');
+
+Route::get('/automation/cron', [AutomationController::class, 'cronTick'])
+    ->middleware('throttle:30,1')
+    ->name('automation.cron');
 
 Route::get('/videos/{path}', function ($path) {
     if (str_contains($path, '..') || str_contains($path, "\0") || str_contains($path, '\\')) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AutomationService;
 use App\Services\ParameterVerificationService;
 use App\Services\SystemParameterService;
 use Illuminate\Http\JsonResponse;
@@ -13,10 +14,13 @@ class SystemParameterController extends Controller
     public function __construct(
         private SystemParameterService $parameters,
         private ParameterVerificationService $verification,
+        private AutomationService $automation,
     ) {}
 
     public function index(): View
     {
+        $cronToken = $this->automation->ensureCronToken();
+
         return view('settings.parameters.index', [
             'params' => $this->parameters->all(false),
             'saveUrl' => route('parameters.bulk'),
@@ -29,6 +33,14 @@ class SystemParameterController extends Controller
                 'lecturerPortal' => route('parameters.verify.lecturer-portal'),
             ],
             'lecturerPortalUrl' => route('lecturer-portal.index'),
+            'automationCatalog' => $this->automation->taskCatalog(),
+            'automationStatuses' => $this->automation->getStatuses(),
+            'automationCronUrl' => route('automation.cron', ['token' => $cronToken]),
+            'automationUrls' => [
+                'status' => route('parameters.automation.status'),
+                'runBase' => url('settings/parameters/automation/run'),
+                'regenerateToken' => route('parameters.automation.regenerate-token'),
+            ],
         ]);
     }
 

@@ -3,6 +3,10 @@
     'saveUrl' => '',
     'verifyUrls' => [],
     'lecturerPortalUrl' => '',
+    'automationCatalog' => [],
+    'automationStatuses' => [],
+    'automationCronUrl' => '',
+    'automationUrls' => [],
 ])
 
 @php
@@ -14,6 +18,7 @@
         ['id' => 'email', 'label' => 'Email', 'icon' => 'mail', 'tone' => 'blue'],
         ['id' => 'ai', 'label' => 'AI', 'icon' => 'sparkles', 'tone' => 'purple'],
         ['id' => 'evidence', 'label' => 'Minh chứng', 'icon' => 'camera', 'tone' => 'amber'],
+        ['id' => 'automation', 'label' => 'Tự động hóa', 'icon' => 'activity', 'tone' => 'teal'],
     ];
 @endphp
 
@@ -25,6 +30,10 @@
         saveUrl: @js($saveUrl),
         verifyUrls: @js($verifyUrls),
         lecturerPortalUrl: @js($lecturerPortalUrl),
+        automationCatalog: @js($automationCatalog),
+        automationStatuses: @js($automationStatuses),
+        automationCronUrl: @js($automationCronUrl),
+        automationUrls: @js($automationUrls),
         canEdit: @js($pagePerms['edit']),
     })"
     class="space-y-4"
@@ -869,6 +878,401 @@
                     <li>Đảm bảo đã chia sẻ quyền <strong>Editor</strong> cho Service Account trên cả tệp Sheet và Thư mục Drive này.</li>
                 </ul>
             </div>
+        </div>
+
+        {{-- Tự động hóa --}}
+        <div x-show="tab === 'automation'" x-cloak class="space-y-6 p-6">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-start gap-4">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/10">
+                        <x-form-field-icon name="activity" tone="teal" class="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-900">Trung tâm Tự động hóa</h3>
+                        <p class="mt-0.5 text-sm text-gray-500">Bật/tắt độc lập từng tác vụ, tùy chỉnh khung giờ, ngưỡng cảnh báo và thời gian lưu giữ. Mọi chức năng thủ công vẫn hoạt động bình thường.</p>
+                    </div>
+                </div>
+                <label class="inline-flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 shadow-sm transition"
+                    :class="isAutoEnabled('autoMasterEnabled') ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-200 bg-slate-50 text-gray-700'">
+                    <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
+                        :checked="isAutoEnabled('autoMasterEnabled')"
+                        @change="toggleAutoParam('autoMasterEnabled')">
+                    <span class="text-sm font-bold" x-text="isAutoEnabled('autoMasterEnabled') ? 'Đang BẬT tự động hóa tổng' : 'Đang TẮT tự động hóa tổng'"></span>
+                </label>
+            </div>
+
+            {{-- Thiết lập chung & Cron Hosting --}}
+            <section class="overflow-hidden rounded-xl border border-slate-200">
+                <div class="flex items-center gap-3 border-b border-slate-200 bg-slate-50/80 px-5 py-3">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">0</span>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900">Thiết lập chung & Kích hoạt Cron trên Hosting</h4>
+                        <p class="text-xs text-gray-500">Cấu hình kênh nhận thông báo, người nhận mặc định, giới hạn mỗi lượt chạy và URL Cron.</p>
+                    </div>
+                </div>
+                <div class="space-y-4 p-5">
+                    <div class="grid gap-4 md:grid-cols-3">
+                        <div>
+                            <x-form-label icon="mail" tone="blue">Kênh gửi thông báo / báo cáo</x-form-label>
+                            <select class="nttu-form-control w-full" x-model="localParams.autoNotifyChannel">
+                                <option value="both">Cả Tin nhắn nội bộ & Email SMTP</option>
+                                <option value="internal">Chỉ Tin nhắn nội bộ</option>
+                                <option value="email">Chỉ Email SMTP</option>
+                            </select>
+                        </div>
+                        <div>
+                            <x-form-label icon="users" tone="indigo">Email nhận thông báo (phân cách dấu phẩy)</x-form-label>
+                            <input type="text" class="nttu-form-control w-full" x-model="localParams.autoNotifyEmails"
+                                placeholder="Để trống sẽ dùng Email Quản trị viên">
+                        </div>
+                        <div>
+                            <x-form-label icon="activity" tone="orange">Số dòng tối đa mỗi lượt quét (Batch)</x-form-label>
+                            <input type="number" min="5" max="100" step="1" class="nttu-form-control w-full" x-model="localParams.autoBatchLimit">
+                            <p class="mt-1 text-[11px] text-gray-500">Khuyến nghị 20–30 dòng trên shared hosting.</p>
+                        </div>
+                    </div>
+                    <div class="rounded-lg border border-teal-200 bg-teal-50/60 p-3.5 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-teal-900">Đường dẫn Cron bảo mật (gọi mỗi 5 phút từ cPanel / Hosting Cron Jobs)</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="copyAutomationText(automationCronUrl, 'URL Cron')"
+                                    class="rounded border border-teal-300 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">
+                                    Sao chép URL
+                                </button>
+                                <button type="button" @click="copyAutomationText(`*/5 * * * * curl -s -k &quot;${automationCronUrl}&quot; >/dev/null 2>&1`, 'lệnh Cron cPanel')"
+                                    class="rounded border border-teal-300 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">
+                                    Sao chép lệnh Cron
+                                </button>
+                                <button type="button" x-show="canEdit" @click="regenerateAutomationToken()" :disabled="isRegeneratingToken"
+                                    class="rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50">
+                                    <span x-text="isRegeneratingToken ? 'Đang đổi...' : 'Đổi Token'"></span>
+                                </button>
+                            </div>
+                        </div>
+                        <input type="text" readonly :value="automationCronUrl" class="w-full rounded border border-teal-200 bg-white px-2.5 py-1.5 font-mono text-xs text-gray-700">
+                    </div>
+                </div>
+            </section>
+
+            {{-- Nhóm 1: Giám sát lịch học & dữ liệu --}}
+            <section class="overflow-hidden rounded-xl border border-slate-200">
+                <div class="flex items-center gap-3 border-b border-slate-200 bg-blue-50/70 px-5 py-3">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">1</span>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900">Nhóm 1 — Giám sát lịch học & lấy dữ liệu tự động</h4>
+                        <p class="text-xs text-gray-500">Tự động lấy link Google Meet hàng loạt, đồng bộ chấm công SVTX và cảnh báo check-in bất thường.</p>
+                    </div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                    {{-- 1.1 Meet links --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-blue-600" :checked="isAutoEnabled('autoMeetEnabled')" @change="toggleAutoParam('autoMeetEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự động lấy link Google Meet hàng loạt (Online & Sinh hoạt)</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Quét các lớp thiếu link trong ngày qua SVTX (lớp TX) và LCMS Moodle.</p>
+                            <template x-if="automationStatuses.meet_links">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.meet_links.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.meet_links.ran_at"></strong>: <span x-text="automationStatuses.meet_links.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giờ chạy:</label>
+                            <input type="text" class="nttu-form-control w-24 text-xs" x-model="localParams.autoMeetTime" placeholder="06:30">
+                            <button type="button" @click="runAutomationTask('meet_links')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'meet_links' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 1.2 SVTX audit --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-blue-600" :checked="isAutoEnabled('autoSvtxEnabled')" @change="toggleAutoParam('autoSvtxEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự động đồng bộ chấm công SVTX (lớp TX)</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Lấy kết quả Đạt / Chi tiết thiếu sót từ svtx.ntt.edu.vn vào cột Chi tiết việc phát sinh.</p>
+                            <label class="inline-flex items-center gap-1.5 pl-6 text-xs text-gray-600 cursor-pointer">
+                                <input type="checkbox" class="h-3.5 w-3.5 rounded border-gray-300 text-blue-600" :checked="isAutoEnabled('autoSvtxOverwrite')" @change="toggleAutoParam('autoSvtxOverwrite')">
+                                <span>Cho phép ghi đè nếu ô Chi tiết việc phát sinh đã có dữ liệu</span>
+                            </label>
+                            <template x-if="automationStatuses.svtx_audit">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.svtx_audit.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.svtx_audit.ran_at"></strong>: <span x-text="automationStatuses.svtx_audit.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Các giờ chạy:</label>
+                            <input type="text" class="nttu-form-control w-40 text-xs" x-model="localParams.autoSvtxTimes" placeholder="11:30,17:15,21:30">
+                            <button type="button" @click="runAutomationTask('svtx_audit')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'svtx_audit' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 1.3 Check-in alerts --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-blue-600" :checked="isAutoEnabled('autoCheckinAlertEnabled')" @change="toggleAutoParam('autoCheckinAlertEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Đối soát & cảnh báo Check-in Online / Thực hành ngoài</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Quét mỗi 15 phút (07:00–21:30) phát hiện check-in trễ, sai GPS hoặc cảnh báo khuôn mặt.</p>
+                            <template x-if="automationStatuses.checkin_alerts">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.checkin_alerts.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.checkin_alerts.ran_at"></strong>: <span x-text="automationStatuses.checkin_alerts.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Trễ (phút):</label>
+                            <input type="number" min="5" max="120" class="nttu-form-control w-20 text-xs" x-model="localParams.autoCheckinDelayMinutes">
+                            <button type="button" @click="runAutomationTask('checkin_alerts')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'checkin_alerts' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Nhóm 2: Báo cáo & Google Sheet --}}
+            <section class="overflow-hidden rounded-xl border border-slate-200">
+                <div class="flex items-center gap-3 border-b border-slate-200 bg-emerald-50/70 px-5 py-3">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">2</span>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900">Nhóm 2 — Báo cáo & đồng bộ Google Sheet tự động</h4>
+                        <p class="text-xs text-gray-500">Tổng hợp báo cáo cuối ngày và tự động đẩy dòng ghi nhận phát sinh lên Google Sheet.</p>
+                    </div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                    {{-- 2.4 Daily report --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-emerald-600" :checked="isAutoEnabled('autoDailyReportEnabled')" @change="toggleAutoParam('autoDailyReportEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự động tổng hợp & gửi Báo cáo ngày</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Gửi tóm tắt tổng lớp, đã/chưa ghi nhận, sự cố nổi bật và vi phạm sinh viên trong ngày.</p>
+                            <template x-if="automationStatuses.daily_report">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.daily_report.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.daily_report.ran_at"></strong>: <span x-text="automationStatuses.daily_report.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giờ gửi:</label>
+                            <input type="text" class="nttu-form-control w-24 text-xs" x-model="localParams.autoDailyReportTime" placeholder="17:30">
+                            <button type="button" @click="runAutomationTask('daily_report')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'daily_report' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 2.5 Sheet sync --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-emerald-600" :checked="isAutoEnabled('autoSheetSyncEnabled')" @change="toggleAutoParam('autoSheetSyncEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự động đẩy dữ liệu lên Google Sheet</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Đồng bộ các tab (mặc định: <code>online,in-person,exam,external-practice</code>), chống đẩy trùng.</p>
+                            <div class="pl-6 pt-1 max-w-md">
+                                <input type="text" class="nttu-form-control w-full text-xs" x-model="localParams.autoSheetSyncTabs" placeholder="online,in-person,exam,external-practice">
+                            </div>
+                            <template x-if="automationStatuses.sheet_sync">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.sheet_sync.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.sheet_sync.ran_at"></strong>: <span x-text="automationStatuses.sheet_sync.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giờ chạy:</label>
+                            <input type="text" class="nttu-form-control w-24 text-xs" x-model="localParams.autoSheetSyncTime" placeholder="21:45">
+                            <button type="button" @click="runAutomationTask('sheet_sync')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'sheet_sync' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Nhóm 3: Nhắc việc & Cảnh báo chủ động --}}
+            <section class="overflow-hidden rounded-xl border border-slate-200">
+                <div class="flex items-center gap-3 border-b border-slate-200 bg-amber-50/70 px-5 py-3">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-600 text-xs font-bold text-white">3</span>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900">Nhóm 3 — Nhắc việc & cảnh báo chủ động</h4>
+                        <p class="text-xs text-gray-500">Nhắc lớp chưa ghi nhận trước hết ca, cảnh báo hồ sơ quá hạn và phát hiện tái phạm trong tháng.</p>
+                    </div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                    {{-- 3.6 Shift reminder --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-amber-600" :checked="isAutoEnabled('autoShiftRemindEnabled')" @change="toggleAutoParam('autoShiftRemindEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Nhắc lớp chưa ghi nhận trước khi hết ca</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Thống kê nhanh số lớp chưa ghi nhận theo từng khu vực/dãy và gửi nhắc việc.</p>
+                            <template x-if="automationStatuses.shift_reminder">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.shift_reminder.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.shift_reminder.ran_at"></strong>: <span x-text="automationStatuses.shift_reminder.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Các giờ nhắc:</label>
+                            <input type="text" class="nttu-form-control w-40 text-xs" x-model="localParams.autoShiftRemindTimes" placeholder="11:00,16:45,20:45">
+                            <button type="button" @click="runAutomationTask('shift_reminder')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'shift_reminder' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 3.7 Overdue alerts --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-amber-600" :checked="isAutoEnabled('autoOverdueAlertEnabled')" @change="toggleAutoParam('autoOverdueAlertEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Cảnh báo quá hạn Yêu cầu dịch vụ & Đơn kiến nghị</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Nhắc các hồ sơ tiếp nhận quá số ngày quy định nhưng chưa hoàn tất xử lý.</p>
+                            <template x-if="automationStatuses.overdue_alerts">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.overdue_alerts.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.overdue_alerts.ran_at"></strong>: <span x-text="automationStatuses.overdue_alerts.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Quá (ngày):</label>
+                            <input type="number" min="1" max="60" class="nttu-form-control w-16 text-xs" x-model="localParams.autoOverdueDays">
+                            <label class="text-xs text-gray-600">Giờ:</label>
+                            <input type="text" class="nttu-form-control w-20 text-xs" x-model="localParams.autoOverdueAlertTime" placeholder="08:30">
+                            <button type="button" @click="runAutomationTask('overdue_alerts')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'overdue_alerts' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 3.8 Repeat alerts --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-amber-600" :checked="isAutoEnabled('autoRepeatAlertEnabled')" @change="toggleAutoParam('autoRepeatAlertEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Cảnh báo tái phạm & sự cố lặp lại trong tháng</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Tổng hợp sinh viên vi phạm hoặc giảng viên/lớp phát sinh sự cố từ ngưỡng lần trở lên.</p>
+                            <template x-if="automationStatuses.repeat_alerts">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.repeat_alerts.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.repeat_alerts.ran_at"></strong>: <span x-text="automationStatuses.repeat_alerts.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Từ (lần):</label>
+                            <input type="number" min="2" max="20" class="nttu-form-control w-16 text-xs" x-model="localParams.autoRepeatThreshold">
+                            <label class="text-xs text-gray-600">Giờ:</label>
+                            <input type="text" class="nttu-form-control w-20 text-xs" x-model="localParams.autoRepeatAlertTime" placeholder="08:00">
+                            <button type="button" @click="runAutomationTask('repeat_alerts')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'repeat_alerts' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Nhóm 4: Vận hành & Bảo trì hệ thống --}}
+            <section class="overflow-hidden rounded-xl border border-slate-200">
+                <div class="flex items-center gap-3 border-b border-slate-200 bg-purple-50/70 px-5 py-3">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-600 text-xs font-bold text-white">4</span>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900">Nhóm 4 — Vận hành & bảo trì hệ thống tự động</h4>
+                        <p class="text-xs text-gray-500">Sao lưu CSDL hàng đêm, kiểm tra sức khỏe kết nối và dọn dẹp file tạm / log cũ.</p>
+                    </div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                    {{-- 4.9 Nightly backup --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-purple-600" :checked="isAutoEnabled('autoBackupEnabled')" @change="toggleAutoParam('autoBackupEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Sao lưu CSDL tự động hàng đêm & dọn bản tự động cũ</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Tạo file ZIP lưu vào trang Sao lưu & Khôi phục; chỉ tự xóa bản có đuôi <code>-auto.zip</code> quá hạn.</p>
+                            <template x-if="automationStatuses.nightly_backup">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.nightly_backup.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.nightly_backup.ran_at"></strong>: <span x-text="automationStatuses.nightly_backup.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giữ (ngày):</label>
+                            <input type="number" min="1" max="365" class="nttu-form-control w-16 text-xs" x-model="localParams.autoBackupRetentionDays">
+                            <label class="text-xs text-gray-600">Giờ:</label>
+                            <input type="text" class="nttu-form-control w-20 text-xs" x-model="localParams.autoBackupTime" placeholder="02:00">
+                            <button type="button" @click="runAutomationTask('nightly_backup')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'nightly_backup' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 4.10 Health check --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-purple-600" :checked="isAutoEnabled('autoHealthCheckEnabled')" @change="toggleAutoParam('autoHealthCheckEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự kiểm tra sức khỏe kết nối mỗi sáng</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Kiểm tra Google Sheet, SVTX, AI; chỉ gửi cảnh báo cho Admin khi phát hiện lỗi.</p>
+                            <template x-if="automationStatuses.health_check">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.health_check.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.health_check.ran_at"></strong>: <span x-text="automationStatuses.health_check.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giờ kiểm tra:</label>
+                            <input type="text" class="nttu-form-control w-24 text-xs" x-model="localParams.autoHealthCheckTime" placeholder="07:00">
+                            <button type="button" @click="runAutomationTask('health_check')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'health_check' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    {{-- 4.11 Cleanup --}}
+                    <div class="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="space-y-1 flex-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-purple-600" :checked="isAutoEnabled('autoCleanupEnabled')" @change="toggleAutoParam('autoCleanupEnabled')">
+                                <span class="font-semibold text-sm text-gray-900">Tự động dọn file tạm & nhật ký hoạt động cũ</span>
+                            </label>
+                            <p class="text-xs text-gray-500 pl-6">Xóa file tạm import quá 2 ngày và dọn bảng nhật ký hoạt động vượt quá số ngày lưu trữ.</p>
+                            <template x-if="automationStatuses.cleanup">
+                                <p class="pl-6 text-[11px]" :class="automationStatuses.cleanup.ok ? 'text-emerald-700' : 'text-red-600'">
+                                    <strong x-text="automationStatuses.cleanup.ran_at"></strong>: <span x-text="automationStatuses.cleanup.summary"></span>
+                                </p>
+                            </template>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                            <label class="text-xs text-gray-600">Giữ log (ngày):</label>
+                            <input type="number" min="30" max="1095" class="nttu-form-control w-20 text-xs" x-model="localParams.autoLogRetentionDays">
+                            <label class="text-xs text-gray-600">Giờ:</label>
+                            <input type="text" class="nttu-form-control w-20 text-xs" x-model="localParams.autoCleanupTime" placeholder="03:00">
+                            <button type="button" @click="runAutomationTask('cleanup')" :disabled="runningAutomationTask !== null"
+                                class="rounded-md border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-50">
+                                <span x-text="runningAutomationTask === 'cleanup' ? 'Đang chạy...' : 'Chạy ngay'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <div class="flex flex-col justify-end gap-2 border-t bg-slate-50/50 px-4 py-4 sm:flex-row md:px-6">

@@ -119,6 +119,44 @@ class SystemParameterService
             'headerTitleGradientColor2' => '#06b6d4',
             'headerTitleAnimation' => 'none',
             'headerTitleBadge' => 'none',
+            // Tự động hóa — Chung
+            'autoMasterEnabled' => '0',
+            'autoCronToken' => '',
+            'autoNotifyChannel' => 'both',
+            'autoNotifyEmails' => '',
+            'autoBatchLimit' => '25',
+            // Nhóm 1: Giám sát lịch học & lấy dữ liệu
+            'autoMeetEnabled' => '0',
+            'autoMeetTime' => '06:30',
+            'autoSvtxEnabled' => '0',
+            'autoSvtxTimes' => '11:30,17:15,21:30',
+            'autoSvtxOverwrite' => '0',
+            'autoCheckinAlertEnabled' => '0',
+            'autoCheckinDelayMinutes' => '15',
+            // Nhóm 2: Báo cáo & Google Sheet
+            'autoDailyReportEnabled' => '0',
+            'autoDailyReportTime' => '17:30',
+            'autoSheetSyncEnabled' => '0',
+            'autoSheetSyncTime' => '21:45',
+            'autoSheetSyncTabs' => 'online,in-person,exam,external-practice',
+            // Nhóm 3: Nhắc việc & cảnh báo chủ động
+            'autoShiftRemindEnabled' => '0',
+            'autoShiftRemindTimes' => '11:00,16:45,20:45',
+            'autoOverdueAlertEnabled' => '0',
+            'autoOverdueAlertTime' => '08:30',
+            'autoOverdueDays' => '3',
+            'autoRepeatAlertEnabled' => '0',
+            'autoRepeatAlertTime' => '08:00',
+            'autoRepeatThreshold' => '3',
+            // Nhóm 4: Vận hành & bảo trì hệ thống
+            'autoBackupEnabled' => '0',
+            'autoBackupTime' => '02:00',
+            'autoBackupRetentionDays' => '14',
+            'autoHealthCheckEnabled' => '0',
+            'autoHealthCheckTime' => '07:00',
+            'autoCleanupEnabled' => '0',
+            'autoCleanupTime' => '03:00',
+            'autoLogRetentionDays' => '180',
         ];
     }
 

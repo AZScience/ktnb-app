@@ -9,5 +9,9 @@
     :save-url="$saveUrl"
     :verify-urls="$verifyUrls"
     :lecturer-portal-url="$lecturerPortalUrl"
+    :automation-catalog="$automationCatalog"
+    :automation-statuses="$automationStatuses"
+    :automation-cron-url="$automationCronUrl"
+    :automation-urls="$automationUrls"
 />
 @endsection

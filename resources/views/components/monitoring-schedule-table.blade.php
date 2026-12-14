@@ -95,6 +95,26 @@
                 </button>
                 @endif
                 @endif
+                @if(in_array($module, ['online', 'homeroom']))
+                <div class="inline-flex items-center gap-1.5 ml-2">
+                    <button type="button"
+                        @click="runBatchAutomation('meet_links')"
+                        :disabled="runningBatchTask !== null"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
+                        title="Tự động tìm link Google Meet hàng loạt cho các lớp thiếu link ngày đang xem">
+                        <span x-text="runningBatchTask === 'meet_links' ? 'Đang lấy link...' : 'Lấy link hàng loạt'"></span>
+                    </button>
+                    @if($module === 'online')
+                    <button type="button"
+                        @click="runBatchAutomation('svtx_audit')"
+                        :disabled="runningBatchTask !== null"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
+                        title="Tự động đồng bộ kết quả chấm công SVTX cho tất cả lớp TX ngày đang xem">
+                        <span x-text="runningBatchTask === 'svtx_audit' ? 'Đang đồng bộ SVTX...' : 'Đồng bộ SVTX'"></span>
+                    </button>
+                    @endif
+                </div>
+                @endif
             </h2>
             <div class="flex flex-wrap items-center gap-2">
                 @if($uiConfig['iconToolbar'])

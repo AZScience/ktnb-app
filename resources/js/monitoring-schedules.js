@@ -2695,6 +2695,40 @@ export function monitoringSchedulesPage(config) {
 
         isFetchingMeetLink: false,
         isFetchingSvtxAudit: false,
+        runningBatchTask: null,
+        async runBatchAutomation(taskKey) {
+            if (this.runningBatchTask) return;
+            this.runningBatchTask = taskKey;
+            try {
+                const res = await fetch(`/monitoring/automation/run/${encodeURIComponent(taskKey)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    body: JSON.stringify({
+                        date: this.date || '',
+                        module: config.module || '',
+                    }),
+                });
+                const payload = await res.json().catch(() => ({}));
+                const summary = payload.result?.summary || payload.message || 'Hoàn tất đồng bộ.';
+                if (this.showToast) {
+                    this.showToast(summary, payload.ok ? 'success' : 'error');
+                }
+                if (payload.ok && typeof this.fetchScheduleData === 'function') {
+                    await this.fetchScheduleData(this.date, { silent: true });
+                }
+            } catch (e) {
+                if (this.showToast) {
+                    this.showToast(e.message || 'Lỗi khi chạy đồng bộ hàng loạt.', 'error');
+                }
+            } finally {
+                this.runningBatchTask = null;
+            }
+        },
         async fetchSvtxAuditInfo() {
             if (this.isFetchingSvtxAudit) return;
             this.isFetchingSvtxAudit = true;

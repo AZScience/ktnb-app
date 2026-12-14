@@ -39,6 +39,12 @@ export function registerSystemParameters(Alpine) {
         saveUrl: config.saveUrl,
         verifyUrls: config.verifyUrls,
         lecturerPortalUrl: config.lecturerPortalUrl || '',
+        automationCatalog: config.automationCatalog || {},
+        automationStatuses: config.automationStatuses || {},
+        automationCronUrl: config.automationCronUrl || '',
+        automationUrls: config.automationUrls || {},
+        runningAutomationTask: null,
+        isRegeneratingToken: false,
         canEdit: config.canEdit !== false,
         aiModelOptions: [
             { value: 'gemini-3.1-flash', label: 'Gemini 3.1 Flash (Mới nhất - Nhanh & Mạnh)' },
@@ -422,6 +428,87 @@ export function registerSystemParameters(Alpine) {
                 this.showToast(error.message || 'Lỗi kết nối.', 'error');
             } finally {
                 this.isVerifyingLecturerPortal = false;
+            }
+        },
+
+        toggleAutoParam(key) {
+            const current = String(this.localParams[key] ?? '0') === '1';
+            this.patchParam(key, current ? '0' : '1');
+        },
+
+        isAutoEnabled(key) {
+            return String(this.localParams[key] ?? '0') === '1';
+        },
+
+        async runAutomationTask(taskKey) {
+            if (this.runningAutomationTask) return;
+            if (this.hasChanges && this.canEdit) {
+                await this.save();
+            }
+            this.runningAutomationTask = taskKey;
+            try {
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const response = await fetch(`${this.automationUrls.runBase}/${encodeURIComponent(taskKey)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({}),
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (payload.statuses) {
+                    this.automationStatuses = payload.statuses;
+                }
+                const summary = payload.result?.summary || payload.message || 'Đã chạy tác vụ.';
+                this.showToast(summary, payload.ok ? 'success' : 'error');
+            } catch (error) {
+                this.showToast(error.message || 'Lỗi khi chạy tác vụ tự động.', 'error');
+            } finally {
+                this.runningAutomationTask = null;
+            }
+        },
+
+        async regenerateAutomationToken() {
+            if (this.isRegeneratingToken || !this.automationUrls.regenerateToken) return;
+            if (!window.confirm('Tạo mã Cron mới sẽ làm URL Cron cũ ngừng hoạt động. Bạn có chắc muốn tiếp tục?')) return;
+            this.isRegeneratingToken = true;
+            try {
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const response = await fetch(this.automationUrls.regenerateToken, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (payload.ok && payload.cron_url) {
+                    this.automationCronUrl = payload.cron_url;
+                    this.patchParam('autoCronToken', payload.cron_token || '');
+                    this.savedParams.autoCronToken = payload.cron_token || '';
+                    this.hasChanges = JSON.stringify(this.normalizeParams(this.localParams)) !== JSON.stringify(this.savedParams);
+                    this.showToast(payload.message || 'Đã tạo mã Cron mới.', 'success');
+                } else {
+                    this.showToast(payload.message || 'Không thể tạo mã mới.', 'error');
+                }
+            } catch (error) {
+                this.showToast(error.message || 'Lỗi kết nối.', 'error');
+            } finally {
+                this.isRegeneratingToken = false;
+            }
+        },
+
+        async copyAutomationText(text, label = 'Nội dung') {
+            if (!text) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                this.showToast(`Đã sao chép ${label}.`, 'success');
+            } catch {
+                this.showToast('Không thể sao chép tự động, vui lòng bôi đen và copy thủ công.', 'error');
             }
         },
     }));
