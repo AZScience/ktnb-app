@@ -444,7 +444,9 @@ export function monitoringSchedulesPage(config) {
             || (config.module === 'in-person' && localStorage.getItem('nttu_in_person_include_exams') === '1'),
         includeHomeroom: localStorage.getItem(`nttu_${config.module}_include_homeroom`) === '1'
             || (config.module === 'in-person' && localStorage.getItem('nttu_in_person_include_homeroom') === '1'),
-        includeFreeRooms: config.module === 'in-person' && localStorage.getItem(`nttu_${config.module}_include_free_rooms`) === '1',
+        freeRoomsModalOpen: false,
+        freeRoomsSearch: '',
+        freeRoomsBuildingFilter: '',
         filterPresets: savedPresets,
         presetNaming: false,
         presetName: '',
@@ -666,8 +668,55 @@ export function monitoringSchedulesPage(config) {
             return this.columnOrder.filter((k) => this.columns[k] && this.columnVisibility[k]);
         },
 
+        openFreeRoomsModal() {
+            this.freeRoomsSearch = '';
+            this.freeRoomsBuildingFilter = '';
+            this.freeRoomsModalOpen = true;
+        },
+
+        freeRoomsPeriodSummary() {
+            const f = this.advancedFilters || {};
+            if (f.periodSession === 'morning') return 'Buổi sáng (Tiết 1–6)';
+            if (f.periodSession === 'afternoon') return 'Buổi chiều (Tiết 7–12)';
+            if (f.periodSession === 'evening') return 'Buổi tối (Tiết 13–17)';
+            if (f.periodSession === 'custom') {
+                return `Tiết ${f.periodStart || '?'}–${f.periodEnd || '?'}`;
+            }
+            return 'Cả ngày';
+        },
+
+        get freeRoomItems() {
+            if (this.module !== 'in-person') {
+                return [];
+            }
+            return this.buildFreeRoomItems(this.filteredItems);
+        },
+
+        get freeRoomBuildingOptions() {
+            const set = new Set();
+            this.freeRoomItems.forEach((item) => {
+                if (item.building) set.add(item.building);
+            });
+            return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+        },
+
+        get filteredFreeRoomItems() {
+            const q = String(this.freeRoomsSearch || '').trim().toLowerCase();
+            const bFilter = String(this.freeRoomsBuildingFilter || '').trim().toLowerCase();
+            return this.freeRoomItems.filter((item) => {
+                if (bFilter && String(item.building || '').trim().toLowerCase() !== bFilter) {
+                    return false;
+                }
+                if (q) {
+                    const hay = `${item.building || ''} ${item.room || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+        },
+
         buildFreeRoomItems(visibleScheduledItems) {
-            if (this.module !== 'in-person' || !this.includeFreeRooms) {
+            if (this.module !== 'in-person') {
                 return [];
             }
 
@@ -767,25 +816,18 @@ export function monitoringSchedulesPage(config) {
                     continue;
                 }
 
-                if (!this.matchesColumnFilters(candidateItem)) {
-                    continue;
-                }
-
-                if (this.selectionFilter === 'selected' && !this.selectedRowIds.includes(candidateItem.id)) {
-                    continue;
-                }
-                if (this.selectionFilter === 'unselected' && this.selectedRowIds.includes(candidateItem.id)) {
-                    continue;
-                }
-
                 freeItems.push(candidateItem);
             }
 
-            return freeItems;
+            return freeItems.sort((a, b) => {
+                const cmpB = String(a.building || '').localeCompare(String(b.building || ''), 'vi');
+                if (cmpB !== 0) return cmpB;
+                return String(a.room || '').localeCompare(String(b.room || ''), 'vi', { numeric: true });
+            });
         },
 
         get filteredItems() {
-            const baseItems = this.items.filter((item) => {
+            const result = this.items.filter((item) => {
                 if (this.selectionFilter === 'selected' && !this.selectedRowIds.includes(item.id)) {
                     return false;
                 }
@@ -794,9 +836,6 @@ export function monitoringSchedulesPage(config) {
                 }
                 return this.matchesAdvanced(item) && this.matchesColumnFilters(item);
             });
-
-            const freeItems = this.buildFreeRoomItems(baseItems);
-            const result = freeItems.length > 0 ? [...baseItems, ...freeItems] : baseItems;
 
             return multiSortRows(result, this.activeSortRules, ['period', 'room', 'id']);
         },
@@ -1865,28 +1904,14 @@ export function monitoringSchedulesPage(config) {
             }
         },
 
-        toggleIncludeFilter(needsFetch = true) {
-            const prevExams = localStorage.getItem(`nttu_${this.module}_include_exams`) === '1';
-            const prevHomeroom = localStorage.getItem(`nttu_${this.module}_include_homeroom`) === '1';
-
+        toggleIncludeFilter() {
             localStorage.setItem(`nttu_${this.module}_include_exams`, this.includeExams ? '1' : '0');
             localStorage.setItem(`nttu_${this.module}_include_homeroom`, this.includeHomeroom ? '1' : '0');
-            if (this.module === 'in-person') {
-                localStorage.setItem(`nttu_${this.module}_include_free_rooms`, this.includeFreeRooms ? '1' : '0');
-            }
 
             document.querySelectorAll(`.${this.module}-chk-exams, .chk-exams`).forEach((el) => { el.checked = !!this.includeExams; });
             document.querySelectorAll(`.${this.module}-chk-homeroom, .chk-homeroom`).forEach((el) => { el.checked = !!this.includeHomeroom; });
-            if (this.module === 'in-person') {
-                document.querySelectorAll(`.${this.module}-chk-free-rooms, .chk-free-rooms`).forEach((el) => { el.checked = !!this.includeFreeRooms; });
-            }
 
-            this.currentPage = 1;
-            localStorage.setItem(pageKey, '1');
-
-            if (needsFetch && (prevExams !== !!this.includeExams || prevHomeroom !== !!this.includeHomeroom)) {
-                this.fetchScheduleData(this.date);
-            }
+            this.fetchScheduleData(this.date);
         },
 
         ensureIncludeFilterCheckboxes() {
@@ -1896,10 +1921,8 @@ export function monitoringSchedulesPage(config) {
             if (existing) {
                 const ce = existing.querySelector('.chk-exams');
                 const ch = existing.querySelector('.chk-homeroom');
-                const cf = existing.querySelector('.chk-free-rooms');
                 if (ce) ce.checked = !!this.includeExams;
                 if (ch) ch.checked = !!this.includeHomeroom;
-                if (cf) cf.checked = !!this.includeFreeRooms;
                 return;
             }
 
@@ -1909,13 +1932,6 @@ export function monitoringSchedulesPage(config) {
             if (!container) return;
 
             const examLabel = this.module === 'online' ? 'Lớp thi' : 'Phòng thi';
-            const freeRoomHtml = this.module === 'in-person'
-                ? `
-                <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700" title="Hiển thị các phòng không có dữ liệu lịch trong ngày">
-                    <input type="checkbox" class="${this.module}-chk-free-rooms chk-free-rooms rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
-                    <span class="font-medium text-gray-800">Phòng tự do</span>
-                </label>`
-                : '';
             const div = document.createElement('div');
             div.id = containerId;
             div.className = 'inline-flex items-center gap-2.5 ml-3 text-xs font-normal text-gray-700 select-none bg-blue-50/80 px-2.5 py-1 rounded-md border border-blue-200';
@@ -1929,11 +1945,9 @@ export function monitoringSchedulesPage(config) {
                     <input type="checkbox" class="${this.module}-chk-homeroom chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                     <span class="font-medium text-gray-800">Sinh hoạt</span>
                 </label>
-                ${freeRoomHtml}
             `;
             const chkExams = div.querySelector('.chk-exams');
             const chkHomeroom = div.querySelector('.chk-homeroom');
-            const chkFreeRooms = div.querySelector('.chk-free-rooms');
             chkExams.checked = !!this.includeExams;
             chkHomeroom.checked = !!this.includeHomeroom;
 
@@ -1945,13 +1959,6 @@ export function monitoringSchedulesPage(config) {
                 this.includeHomeroom = chkHomeroom.checked;
                 this.toggleIncludeFilter();
             };
-            if (chkFreeRooms) {
-                chkFreeRooms.checked = !!this.includeFreeRooms;
-                chkFreeRooms.onchange = () => {
-                    this.includeFreeRooms = chkFreeRooms.checked;
-                    this.toggleIncludeFilter();
-                };
-            }
 
             container.appendChild(div);
         },

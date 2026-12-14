@@ -83,13 +83,17 @@
                         <input type="checkbox" x-model="includeHomeroom" @change="toggleIncludeFilter()" class="chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                         <span class="font-medium text-gray-800">Sinh hoạt</span>
                     </label>
-                    @if($module === 'in-person')
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700" title="Hiển thị các phòng không có dữ liệu lịch trong ngày">
-                        <input type="checkbox" x-model="includeFreeRooms" @change="toggleIncludeFilter()" class="chk-free-rooms rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
-                        <span class="font-medium text-gray-800">Phòng tự do</span>
-                    </label>
-                    @endif
                 </div>
+                @if($module === 'in-person')
+                <button type="button"
+                    @click="openFreeRoomsModal()"
+                    class="inline-flex items-center gap-1.5 ml-2 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+                    title="Xem danh sách các phòng không có lịch trong khung đang xem">
+                    <svg class="h-3.5 w-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    <span>Phòng tự do</span>
+                    <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" x-text="freeRoomItems.length"></span>
+                </button>
+                @endif
                 @endif
             </h2>
             <div class="flex flex-wrap items-center gap-2">
@@ -965,4 +969,90 @@
             </div>
         </div>
     </div>
+
+    @if($module === 'in-person')
+    {{-- Popup danh sách Phòng tự do --}}
+    <div x-show="freeRoomsModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+         @keydown.escape.window="freeRoomsModalOpen = false" @click.self="freeRoomsModalOpen = false">
+        <div class="relative flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" @click.stop>
+            <div class="flex items-center justify-between border-b bg-emerald-50/60 px-5 py-3.5">
+                <div>
+                    <h3 class="flex items-center gap-2 text-lg font-bold text-gray-900">
+                        <svg class="h-5 w-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                        <span>Danh sách Phòng tự do</span>
+                        <span class="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white" x-text="filteredFreeRoomItems.length"></span>
+                    </h3>
+                    <p class="mt-0.5 text-xs text-gray-500">
+                        Các phòng không có lịch trong khung đang xem · Ngày <span class="font-semibold text-gray-700" x-text="date"></span>
+                        <span x-show="advancedFilters.periodSession !== 'all'"> · <span class="font-semibold text-gray-700" x-text="freeRoomsPeriodSummary()"></span></span>
+                    </p>
+                </div>
+                <button type="button" @click="freeRoomsModalOpen = false" class="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Đóng">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 border-b bg-slate-50/70 px-5 py-2.5">
+                <div class="relative flex-1 min-w-[200px]">
+                    <svg class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="search" x-model="freeRoomsSearch" placeholder="Tìm nhanh dãy nhà hoặc tên phòng (vd: M.104)..."
+                           class="h-9 w-full rounded-md border border-gray-300 bg-white pl-8 pr-3 text-sm focus:border-emerald-500 focus:ring-emerald-500">
+                </div>
+                <select x-model="freeRoomsBuildingFilter" class="h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-700 focus:border-emerald-500 focus:ring-emerald-500">
+                    <option value="">Tất cả dãy nhà</option>
+                    <template x-for="b in freeRoomBuildingOptions" :key="b">
+                        <option :value="b" x-text="b"></option>
+                    </template>
+                </select>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+                <table class="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead class="sticky top-0 z-10 bg-[var(--nttu-table-head)] text-xs font-semibold uppercase text-white">
+                        <tr>
+                            <th class="w-12 px-3 py-2.5 text-center">#</th>
+                            <th class="px-4 py-2.5 text-left">Dãy nhà</th>
+                            <th class="px-4 py-2.5 text-left">Phòng</th>
+                            <th class="px-4 py-2.5 text-left">Trạng thái</th>
+                            <th class="w-28 px-3 py-2.5 text-center">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 bg-white">
+                        <template x-if="filteredFreeRoomItems.length === 0">
+                            <tr>
+                                <td colspan="5" class="py-10 text-center text-sm text-gray-500">
+                                    Không có phòng tự do nào phù hợp với điều kiện lọc.
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="(item, idx) in filteredFreeRoomItems" :key="item.id">
+                            <tr class="hover:bg-emerald-50/40">
+                                <td class="px-3 py-2 text-center text-xs text-gray-500" x-text="idx + 1"></td>
+                                <td class="px-4 py-2 font-medium text-gray-700" x-text="item.building || '—'"></td>
+                                <td class="px-4 py-2 font-bold text-blue-600" x-text="item.room"></td>
+                                <td class="px-4 py-2">
+                                    <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">Phòng tự do</span>
+                                </td>
+                                <td class="px-3 py-2 text-center">
+                                    <button type="button"
+                                        @click="freeRoomsModalOpen = false; openModal('edit', item)"
+                                        class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100">
+                                        Ghi nhận
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex items-center justify-between border-t bg-slate-50 px-5 py-3 text-xs text-gray-500">
+                <span>Tổng cộng <strong class="text-gray-800" x-text="filteredFreeRoomItems.length"></strong> phòng tự do</span>
+                <button type="button" @click="freeRoomsModalOpen = false" class="rounded-md border border-gray-300 bg-white px-4 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
 </div>
