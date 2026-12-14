@@ -1,6 +1,5 @@
 @extends('layouts.nttu')
 @section('title', 'Báo cáo cuối ngày')
-@section('page-section', 'Báo cáo thống kê')
 @section('page-title', 'Báo cáo cuối ngày')
 @section('content')
 <x-daily-report-viewer
