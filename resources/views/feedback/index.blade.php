@@ -9,11 +9,11 @@
 
 <div
     x-data="feedbackFormPage({ email: @js($email), employeeName: @js($employeeName) })"
-    class="min-h-[70vh] flex flex-col items-center py-6"
+    class="w-full"
 >
     <template x-if="success">
         <div
-            class="w-full max-w-2xl mb-4 rounded-xl border px-6 py-8 text-center"
+            class="w-full mb-4 rounded-xl border px-6 py-8 text-center"
             :class="sheetWarning ? 'border-amber-200 bg-amber-50' : 'border-green-200 bg-green-50'"
         >
             <div
@@ -35,7 +35,7 @@
     </template>
 
     <form @submit.prevent="submitForm($event)" method="POST" action="{{ route('feedback.store') }}" enctype="multipart/form-data"
-        class="w-full max-w-2xl bg-white rounded-xl shadow-lg border overflow-hidden">
+        class="w-full bg-white rounded-xl shadow-lg border overflow-hidden">
         @csrf
         @unless($feedbackCanAdd)
             <div class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 m-6 text-sm text-amber-800">
@@ -49,7 +49,7 @@
                 <p class="text-sm text-slate-500 mt-1">Dấu <span class="text-red-500">*</span> là bắt buộc</p>
             </div>
 
-            <div class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
                     <x-form-label icon="mail" tone="blue" class="mb-1">Email *</x-form-label>
                     <input name="email" type="email" required x-model="email" class="w-full border-0 border-b-2 border-slate-200 focus:border-[var(--nttu-primary)] px-0 py-2 text-sm bg-transparent outline-none">
@@ -64,8 +64,9 @@
                 </div>
             </div>
 
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t">
             <template x-for="field in fields" :key="field.key">
-                <div class="space-y-2 pt-2 border-t">
+                <div class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/40 p-4">
                     <label class="block text-sm font-semibold text-slate-800" x-text="field.label"></label>
                     <p class="text-xs text-slate-400" x-text="field.hint"></p>
                     <label class="flex cursor-pointer items-center gap-2 rounded-lg border-2 border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500 hover:border-[var(--nttu-primary)] hover:text-[var(--nttu-primary)] transition-colors">
@@ -96,6 +97,7 @@
                     </div>
                 </div>
             </template>
+            </div>
 
             <div class="flex flex-wrap gap-3 pt-4 border-t">
                 <x-nttu-button type="submit" action="send" class="flex-1 min-w-[140px]" x-bind:disabled="submitting">
