@@ -245,7 +245,7 @@ export function registerSystemParameters(Alpine) {
                 if (typeof window !== 'undefined') {
                     window.dispatchEvent(new CustomEvent('nttu-header-title-updated', { detail: next }));
                 }
-                this.showToast('Đã lưu và cập nhật tiêu đề hệ thống ngay lập tức!');
+                this.showToast('Đã lưu tất cả thay đổi tham số hệ thống!');
             } catch (error) {
                 this.showToast(error.message || 'Lỗi lưu trữ.', 'error');
             } finally {
@@ -447,18 +447,18 @@ export function registerSystemParameters(Alpine) {
             }
             this.runningAutomationTask = taskKey;
             try {
-                const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
                 const response = await fetch(`${this.automationUrls.runBase}/${encodeURIComponent(taskKey)}`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
-                        'X-CSRF-TOKEN': csrf,
+                        'X-CSRF-TOKEN': this.csrfToken(),
                         'X-Requested-With': 'XMLHttpRequest',
                     },
                     body: JSON.stringify({}),
                 });
-                const payload = await response.json().catch(() => ({}));
+                const payload = await this.parseJsonResponse(response);
                 if (payload.statuses) {
                     this.automationStatuses = payload.statuses;
                 }
@@ -476,16 +476,16 @@ export function registerSystemParameters(Alpine) {
             if (!window.confirm('Tạo mã Cron mới sẽ làm URL Cron cũ ngừng hoạt động. Bạn có chắc muốn tiếp tục?')) return;
             this.isRegeneratingToken = true;
             try {
-                const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
                 const response = await fetch(this.automationUrls.regenerateToken, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         Accept: 'application/json',
-                        'X-CSRF-TOKEN': csrf,
+                        'X-CSRF-TOKEN': this.csrfToken(),
                         'X-Requested-With': 'XMLHttpRequest',
                     },
                 });
-                const payload = await response.json().catch(() => ({}));
+                const payload = await this.parseJsonResponse(response);
                 if (payload.ok && payload.cron_url) {
                     this.automationCronUrl = payload.cron_url;
                     this.patchParam('autoCronToken', payload.cron_token || '');
@@ -500,6 +500,32 @@ export function registerSystemParameters(Alpine) {
             } finally {
                 this.isRegeneratingToken = false;
             }
+        },
+
+        resetAutomationDefaults() {
+            const defaults = {
+                autoNotifyChannel: 'both',
+                autoBatchLimit: '25',
+                autoMeetTime: '06:30',
+                autoSvtxTimes: '11:30,17:15,21:30',
+                autoSvtxOverwrite: '0',
+                autoCheckinDelayMinutes: '15',
+                autoDailyReportTime: '17:30',
+                autoSheetSyncTime: '21:45',
+                autoSheetSyncTabs: 'online,in-person,exam,external-practice',
+                autoShiftRemindTimes: '11:00,16:45,20:45',
+                autoOverdueAlertTime: '08:30',
+                autoOverdueDays: '3',
+                autoRepeatAlertTime: '08:00',
+                autoRepeatThreshold: '3',
+                autoBackupTime: '02:00',
+                autoBackupRetentionDays: '14',
+                autoHealthCheckTime: '07:00',
+                autoCleanupTime: '03:00',
+                autoLogRetentionDays: '180',
+            };
+            Object.entries(defaults).forEach(([k, v]) => this.patchParam(k, v));
+            this.showToast('Đã khôi phục các tham số mặc định. Nhấn "Lưu tất cả thay đổi" để áp dụng.');
         },
 
         async copyAutomationText(text, label = 'Nội dung') {

@@ -892,13 +892,19 @@
                         <p class="mt-0.5 text-sm text-gray-500">Bật/tắt độc lập từng tác vụ, tùy chỉnh khung giờ, ngưỡng cảnh báo và thời gian lưu giữ. Mọi chức năng thủ công vẫn hoạt động bình thường.</p>
                     </div>
                 </div>
-                <label class="inline-flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 shadow-sm transition"
-                    :class="isAutoEnabled('autoMasterEnabled') ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-200 bg-slate-50 text-gray-700'">
-                    <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
-                        :checked="isAutoEnabled('autoMasterEnabled')"
-                        @change="toggleAutoParam('autoMasterEnabled')">
-                    <span class="text-sm font-bold" x-text="isAutoEnabled('autoMasterEnabled') ? 'Đang BẬT tự động hóa tổng' : 'Đang TẮT tự động hóa tổng'"></span>
-                </label>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" x-show="canEdit" @click="resetAutomationDefaults()"
+                        class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-slate-50">
+                        Khôi phục mặc định
+                    </button>
+                    <label class="inline-flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 shadow-sm transition"
+                        :class="isAutoEnabled('autoMasterEnabled') ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-200 bg-slate-50 text-gray-700'">
+                        <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
+                            :checked="isAutoEnabled('autoMasterEnabled')"
+                            @change="toggleAutoParam('autoMasterEnabled')">
+                        <span class="text-sm font-bold" x-text="isAutoEnabled('autoMasterEnabled') ? 'Đang BẬT tự động hóa tổng' : 'Đang TẮT tự động hóa tổng'"></span>
+                    </label>
+                </div>
             </div>
 
             {{-- Thiết lập chung & Cron Hosting --}}
