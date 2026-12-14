@@ -9,7 +9,7 @@
     $tabs = [
         ['id' => 'interface', 'label' => 'Giao diện', 'icon' => 'layout', 'tone' => 'rose'],
         ['id' => 'integration', 'label' => 'Tích hợp', 'icon' => 'database', 'tone' => 'green'],
-        ['id' => 'lcms', 'label' => 'Trang LCMS', 'icon' => 'globe', 'tone' => 'orange'],
+        ['id' => 'lcms', 'label' => 'Trang liên kết', 'icon' => 'globe', 'tone' => 'orange'],
         ['id' => 'lecturer-portal', 'label' => 'Cổng Giảng viên', 'icon' => 'user-circle', 'tone' => 'indigo'],
         ['id' => 'email', 'label' => 'Email', 'icon' => 'mail', 'tone' => 'blue'],
         ['id' => 'ai', 'label' => 'AI', 'icon' => 'sparkles', 'tone' => 'purple'],
