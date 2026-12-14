@@ -749,6 +749,11 @@ export function monitoringSchedulesPage(config) {
             const filterBuildings = f.buildings || [];
             const filterRooms = f.rooms || [];
             const excludedKeywords = ['trực tuyến', 'online', 'ngoài', 'ngoai', 'thực hành ngoài'];
+            const functionalTypeKeywords = [
+                'chức năng', 'văn phòng', 'phòng họp', 'họp', 'kho',
+                'kỹ thuật', 'server', 'tuyển sinh', 'hành chính', 'làm việc',
+                'bảo vệ', 'y tế', 'thư viện', 'căn tin', 'nhà xe',
+            ];
             const functionalRoomKeywords = [
                 'chức năng', 'văn phòng', 'vp ', 'vp.', 'phòng họp', 'họp ',
                 'kỹ thuật', 'server', 'kho', 'tuyển sinh', 'trung tâm',
@@ -757,7 +762,6 @@ export function monitoringSchedulesPage(config) {
                 'ban giám hiệu', 'kế toán', 'tài chính', 'đào tạo', 'công tác sinh viên',
                 'tiếp sinh viên', 'bộ phận', 'phòng trực', 'khoa ',
             ];
-            const allowedRoomTypes = ['lý thuyết', 'thực hành', 'phòng học', 'hội trường', 'lab', 'máy tính'];
 
             const freeItems = [];
             for (const room of rooms) {
@@ -766,7 +770,7 @@ export function monitoringSchedulesPage(config) {
                 if (!roomName) continue;
 
                 const roomTypeLower = String(room?.room_type || '').trim().toLowerCase();
-                if (roomTypeLower && !allowedRoomTypes.some((t) => roomTypeLower.includes(t))) {
+                if (roomTypeLower && functionalTypeKeywords.some((kw) => roomTypeLower.includes(kw))) {
                     continue;
                 }
 

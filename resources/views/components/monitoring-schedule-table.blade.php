@@ -998,7 +998,7 @@
                     <input type="search" x-model="freeRoomsSearch" placeholder="Tìm nhanh dãy nhà hoặc tên phòng (vd: M.104)..."
                            class="h-9 w-full rounded-md border border-gray-300 bg-white pl-8 pr-3 text-sm focus:border-emerald-500 focus:ring-emerald-500">
                 </div>
-                <select x-model="freeRoomsBuildingFilter" class="h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-700 focus:border-emerald-500 focus:ring-emerald-500">
+                <select x-model="freeRoomsBuildingFilter" class="h-9 rounded-md border border-gray-300 bg-white pl-3 pr-8 text-sm text-gray-700 focus:border-emerald-500 focus:ring-emerald-500">
                     <option value="">Tất cả dãy nhà</option>
                     <template x-for="b in freeRoomBuildingOptions" :key="b">
                         <option :value="b" x-text="b"></option>
