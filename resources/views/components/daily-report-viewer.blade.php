@@ -50,6 +50,12 @@
                 <button type="submit" class="rounded-md bg-[var(--nttu-table-head)] px-4 py-2 text-sm text-white">Xem báo cáo</button>
             </form>
             <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('digital-signatures.index', ['prefill_type' => 'daily_report', 'prefill_date' => $displayDate]) }}"
+                    class="inline-flex items-center gap-2 rounded-md border border-emerald-500 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-600 hover:text-white transition"
+                    title="Ký số Báo cáo ngày {{ $displayDate }} (RSA + QR)">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                    <span>Ký số báo cáo</span>
+                </a>
                 <button type="button" x-show="canExport" x-cloak @click="exportAll()" :disabled="isExportingAll"
                     class="inline-flex items-center gap-2 rounded-md border border-green-500 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-600 hover:text-white disabled:opacity-50">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
