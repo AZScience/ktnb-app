@@ -1955,8 +1955,10 @@ export function catalogTablePage(config) {
                 this.evidenceCleanupPanel?.();
             } else if (hasCkeditorField) {
                 this.ckeditorMounting = false;
-                resetCatalogCkeditorState(this);
-                void this.destroyCatalogCkeditors();
+                this.ckeditorErrors = {};
+                void this.destroyCatalogCkeditors().finally(() => {
+                    resetCatalogCkeditorState(this);
+                });
             }
             window.dispatchEvent(new CustomEvent('modal-closed'));
             this.modalOpen = false;

@@ -122,188 +122,159 @@ export function resetCatalogCkeditorState(component) {
 
 
 
-function catalogModalRoot(component) {
-
-    return component.$refs?.catalogModalForm ?? component.$el;
-
+function catalogModalRoot(component, capturedRoot = null) {
+    return capturedRoot ?? component?.$refs?.catalogModalForm ?? component?.$el ?? null;
 }
 
+function findCkeditorContainer(component, key, capturedRoot = null) {
+    const selector = `[data-catalog-ckeditor-field="${key}"]`;
+    const roots = [
+        capturedRoot,
+        component?.$refs?.catalogModalForm,
+        component?.$el,
+    ].filter((node) => node && typeof node.querySelector === 'function');
 
-
-async function waitForVisibleContainer(root, key, maxAttempts = 16) {
-
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-
-        const container = root?.querySelector?.(`[data-catalog-ckeditor-field="${key}"]`);
-
-        if (container) {
-
-            const visible = container.offsetParent !== null
-
-                || container.getClientRects().length > 0;
-
-            if (visible || attempt >= 8) {
-
-                return container;
-
-            }
-
+    for (const root of roots) {
+        const found = root.querySelector(selector);
+        if (found) {
+            return found;
         }
-
-
-
-        await new Promise((resolve) => {
-
-            requestAnimationFrame(resolve);
-
-        });
-
     }
 
+    const candidates = Array.from(document.querySelectorAll(selector));
+    if (candidates.length === 0) {
+        return null;
+    }
 
+    const visibleCandidate = candidates.find(
+        (node) => node.offsetParent !== null || node.getClientRects().length > 0,
+    );
 
-    return root?.querySelector?.(`[data-catalog-ckeditor-field="${key}"]`) ?? null;
-
+    return visibleCandidate ?? candidates[0];
 }
 
+async function waitForVisibleContainer(component, key, capturedRoot = null, maxAttempts = 20) {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const container = findCkeditorContainer(component, key, capturedRoot);
+        if (container) {
+            const visible = container.offsetParent !== null
+                || container.getClientRects().length > 0;
+            if (visible || attempt >= 8) {
+                return container;
+            }
+        }
 
+        await new Promise((resolve) => {
+            requestAnimationFrame(resolve);
+        });
+    }
+
+    return findCkeditorContainer(component, key, capturedRoot);
+}
+
+function cleanupOrphanEditorDom(container) {
+    if (!container) {
+        return;
+    }
+
+    if (container.style.display === 'none') {
+        container.style.display = '';
+    }
+
+    const parent = container.parentElement;
+    if (parent) {
+        parent.querySelectorAll(':scope > .ck-editor').forEach((node) => node.remove());
+    }
+
+    if (container.querySelector('.ck-editor')) {
+        container.innerHTML = '';
+    }
+}
 
 export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
-
     return {
-
         ckeditorMounting: false,
-
         ckeditorErrors: {},
 
-
-
         scheduleCatalogCkeditorMount() {
-
             void preloadCatalogCkeditorCompose();
-
+            const capturedRoot = catalogModalRoot(this);
             this.$nextTick(() => {
-
+                const nextRoot = catalogModalRoot(this, capturedRoot);
                 requestAnimationFrame(() => {
-
-                    void this.mountCatalogCkeditors();
-
+                    void this.mountCatalogCkeditors(nextRoot);
                 });
-
             });
-
         },
 
-
-
-        async mountCatalogCkeditors() {
-
+        async mountCatalogCkeditors(capturedRoot = null) {
             const state = mountState(this);
-
             if (state.promise) {
-
                 return state.promise;
-
             }
 
-
-
-            this.ckeditorErrors = {}; this.ckeditorMounting = true;
-
+            const initialRoot = catalogModalRoot(this, capturedRoot);
+            this.ckeditorErrors = {};
+            this.ckeditorMounting = true;
             state.promise = (async () => {
-
                 await this.destroyCatalogCkeditors();
 
-
-
                 if (this.dialogMode === 'view') {
-
                     return;
-
                 }
-
-
 
                 await preloadCatalogCkeditorCompose();
 
-
-
-                const root = catalogModalRoot(this);
-
                 const editors = editorMap(this);
 
-
-
                 for (const key of ckeditorFieldKeys) {
-
-                    const container = await waitForVisibleContainer(root, key);
-
+                    const container = await waitForVisibleContainer(this, key, initialRoot);
                     if (!container) {
-
-                        console.error('CKEditor container not found', key); this.ckeditorErrors = { ...this.ckeditorErrors, [key]: 'Không tìm thấy vùng soạn thảo.' };
-
+                        console.error('CKEditor container not found', key);
+                        this.ckeditorErrors = { ...this.ckeditorErrors, [key]: 'Không tìm thấy vùng soạn thảo.' };
                         continue;
-
                     }
 
-
-
-                    if (container.querySelector('.ck-editor')) {
-
-                        container.innerHTML = '';
-
-                    }
-
-
+                    cleanupOrphanEditorDom(container);
 
                     const field = formFields.find((item) => item.key === key);
-
-
+                    const initialValue = this.form[key] || '';
 
                     try {
-
                         editors[key] = await mountComposeEditor(container, {
-
                             placeholder: field?.placeholder || 'Nhập nội dung...',
-
-                            initialData: this.form[key] || '',
-
+                            initialData: initialValue,
                             onChange: (html) => {
-
                                 this.form = { ...this.form, [key]: html };
-
                             },
-
                         });
-
                     } catch (error) {
-
-                        console.error('CKEditor init failed', key, error); this.ckeditorErrors = { ...this.ckeditorErrors, [key]: String(error?.message || error || 'Lỗi không xác định') };
-
+                        console.error('CKEditor init failed', key, error);
+                        this.ckeditorErrors = {
+                            ...this.ckeditorErrors,
+                            [key]: String(error?.message || error || 'Lỗi không xác định'),
+                        };
                     }
-
                 }
 
-
-
                 this.syncCatalogCkeditorsToForm();
-
+                if (this.initialForm) {
+                    const syncedInitial = { ...this.initialForm };
+                    for (const key of ckeditorFieldKeys) {
+                        if (editors[key]) {
+                            syncedInitial[key] = this.form[key];
+                        }
+                    }
+                    this.initialForm = syncedInitial;
+                }
             })();
 
-
-
             try {
-
                 await state.promise;
-
             } finally {
-
                 this.ckeditorMounting = false;
-
                 state.promise = null;
-
             }
-
         },
 
 

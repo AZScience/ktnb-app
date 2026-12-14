@@ -105,7 +105,7 @@
             <p class="text-xs text-amber-600">Trình soạn thảo nâng cao không tải được (<span x-text="ckeditorErrors['{{ $key }}']"></span>). Đang dùng ô nhập văn bản thường.</p>
             <textarea rows="10" class="w-full rounded-md border border-slate-200 p-2 text-sm" x-model="form['{{ $key }}']"></textarea>
         </div>
-        <div x-show="!fieldReadOnly('{{ $key }}')" class="relative">
+        <div x-show="!fieldReadOnly('{{ $key }}') && !ckeditorErrors['{{ $key }}']" class="relative">
             <div x-show="ckeditorMounting"
                  x-cloak
                  class="absolute inset-0 z-10 flex min-h-[220px] items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-sm text-slate-500">
