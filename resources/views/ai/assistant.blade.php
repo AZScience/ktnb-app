@@ -4,7 +4,7 @@
 @section('page-title', 'Trợ lý Tra cứu')
 @section('page-description', 'Tìm kiếm thông tin quy định và dữ liệu nội bộ bằng AI.')
 @section('content')
-<div x-data="aiAssistantPage(@js($pageConfig))" class="mx-auto flex max-w-5xl flex-col" style="height: calc(100vh - 8rem);">
+<div x-data="aiAssistantPage(@js($pageConfig))" class="w-full flex flex-col" style="height: calc(100vh - 8rem);">
   <div class="nttu-card flex min-h-0 flex-1 flex-col overflow-hidden border-2 shadow-xl">
     <div class="flex flex-col gap-3 border-b bg-slate-50/80 px-4 py-3 md:flex-row md:items-center md:justify-between">
       <h2 class="flex items-center gap-2 text-lg font-semibold text-[var(--nttu-primary)]">

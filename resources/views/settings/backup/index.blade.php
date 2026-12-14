@@ -24,7 +24,7 @@
     </div>
 @endif
 
-<div class="mx-auto max-w-3xl space-y-6">
+<div class="w-full space-y-6">
     <div class="space-y-3">
         <div class="flex items-start gap-3">
             <div class="rounded-lg bg-indigo-50 p-2.5">
