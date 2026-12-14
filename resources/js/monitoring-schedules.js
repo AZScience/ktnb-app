@@ -554,7 +554,6 @@ export function monitoringSchedulesPage(config) {
                 if (this.module === 'in-person' || this.module === 'online') {
                     if (this.includeExams) url += '&include_exams=1';
                     if (this.includeHomeroom) url += '&include_homeroom=1';
-                    if (this.module === 'in-person' && this.includeFreeRooms) url += '&include_free_rooms=1';
                 }
                 const fetchHeaders = {
                     Accept: 'application/json',
@@ -667,8 +666,126 @@ export function monitoringSchedulesPage(config) {
             return this.columnOrder.filter((k) => this.columns[k] && this.columnVisibility[k]);
         },
 
+        buildFreeRoomItems(visibleScheduledItems) {
+            if (this.module !== 'in-person' || !this.includeFreeRooms) {
+                return [];
+            }
+
+            const rooms = this.masterData?.rooms || [];
+            if (!rooms.length) {
+                return [];
+            }
+
+            const normalizeRoom = (val) => String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const occupied = new Set();
+            (visibleScheduledItems || []).forEach((item) => {
+                [item?.room, item?.room_label].forEach((raw) => {
+                    const full = normalizeRoom(raw);
+                    if (!full) return;
+                    occupied.add(full);
+                    const short = full.split(' - ')[0].trim();
+                    if (short) occupied.add(short);
+                });
+            });
+
+            const blockById = {};
+            (this.masterData?.blocks || []).forEach((b) => {
+                if (b?.id !== undefined && b?.id !== null) {
+                    blockById[String(b.id)] = b;
+                }
+            });
+            const blockMap = this.masterData?.blockMap || {};
+
+            const f = this.advancedFilters || {};
+            const filterBuildings = f.buildings || [];
+            const filterRooms = f.rooms || [];
+            const excludedKeywords = ['trực tuyến', 'online', 'ngoài', 'ngoai', 'thực hành ngoài'];
+
+            const freeItems = [];
+            for (const room of rooms) {
+                const roomName = String(room?.name || '').trim();
+                if (!roomName) continue;
+
+                const blockIdStr = room?.building_block_id != null ? String(room.building_block_id) : '';
+                const block = blockById[blockIdStr] || null;
+                const buildingName = String(block?.name || block?.code || '').trim();
+                const buildingCode = String(block?.code || '').trim();
+                const combinedLower = `${buildingName} ${roomName}`.toLowerCase();
+
+                if (excludedKeywords.some((kw) => combinedLower.includes(kw))) {
+                    continue;
+                }
+                if (['THN', 'THỰC HÀNH NGOÀI'].includes(buildingName.toUpperCase())) {
+                    continue;
+                }
+
+                const normFull = normalizeRoom(roomName);
+                const normShort = normFull.split(' - ')[0].trim();
+                if (occupied.has(normFull) || occupied.has(normShort)) {
+                    continue;
+                }
+
+                const candidateItem = {
+                    id: `free-room-${room.id}`,
+                    is_free_room: true,
+                    date: this.date,
+                    building: buildingName,
+                    building_label: buildingName,
+                    building_code: buildingCode,
+                    room: roomName,
+                    room_label: roomName,
+                    period: '',
+                    type: '',
+                    department: '',
+                    class: '',
+                    student_count: null,
+                    lecturer: '',
+                    content: 'Phòng trống (không có lịch)',
+                    status: 'Phòng tự do',
+                    employee: '',
+                    attending_students: null,
+                    incident: '',
+                    incident_detail: '',
+                    recognition_date: '',
+                    note: '',
+                    is_notification: false,
+                    has_evidence: false,
+                    has_incident: false,
+                    is_recorded: false,
+                };
+
+                if (filterBuildings.length) {
+                    const matchesBlock = filterBuildings.some((fb) => {
+                        if (this.buildingMatchesFilter(candidateItem, fb)) return true;
+                        const mappedBlockId = blockMap[fb];
+                        return mappedBlockId && String(mappedBlockId) === blockIdStr;
+                    });
+                    if (!matchesBlock) continue;
+                }
+
+                if (filterRooms.length && !filterRooms.includes(roomName)) {
+                    continue;
+                }
+
+                if (!this.matchesColumnFilters(candidateItem)) {
+                    continue;
+                }
+
+                if (this.selectionFilter === 'selected' && !this.selectedRowIds.includes(candidateItem.id)) {
+                    continue;
+                }
+                if (this.selectionFilter === 'unselected' && this.selectedRowIds.includes(candidateItem.id)) {
+                    continue;
+                }
+
+                freeItems.push(candidateItem);
+            }
+
+            return freeItems;
+        },
+
         get filteredItems() {
-            let result = this.items.filter((item) => {
+            const baseItems = this.items.filter((item) => {
                 if (this.selectionFilter === 'selected' && !this.selectedRowIds.includes(item.id)) {
                     return false;
                 }
@@ -677,6 +794,10 @@ export function monitoringSchedulesPage(config) {
                 }
                 return this.matchesAdvanced(item) && this.matchesColumnFilters(item);
             });
+
+            const freeItems = this.buildFreeRoomItems(baseItems);
+            const result = freeItems.length > 0 ? [...baseItems, ...freeItems] : baseItems;
+
             return multiSortRows(result, this.activeSortRules, ['period', 'room', 'id']);
         },
 
@@ -1744,7 +1865,10 @@ export function monitoringSchedulesPage(config) {
             }
         },
 
-        toggleIncludeFilter() {
+        toggleIncludeFilter(needsFetch = true) {
+            const prevExams = localStorage.getItem(`nttu_${this.module}_include_exams`) === '1';
+            const prevHomeroom = localStorage.getItem(`nttu_${this.module}_include_homeroom`) === '1';
+
             localStorage.setItem(`nttu_${this.module}_include_exams`, this.includeExams ? '1' : '0');
             localStorage.setItem(`nttu_${this.module}_include_homeroom`, this.includeHomeroom ? '1' : '0');
             if (this.module === 'in-person') {
@@ -1757,7 +1881,12 @@ export function monitoringSchedulesPage(config) {
                 document.querySelectorAll(`.${this.module}-chk-free-rooms, .chk-free-rooms`).forEach((el) => { el.checked = !!this.includeFreeRooms; });
             }
 
-            this.fetchScheduleData(this.date);
+            this.currentPage = 1;
+            localStorage.setItem(pageKey, '1');
+
+            if (needsFetch && (prevExams !== !!this.includeExams || prevHomeroom !== !!this.includeHomeroom)) {
+                this.fetchScheduleData(this.date);
+            }
         },
 
         ensureIncludeFilterCheckboxes() {

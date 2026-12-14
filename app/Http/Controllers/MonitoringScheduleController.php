@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Classroom;
 use App\Models\SystemParameter;
 use App\Models\DailySchedule;
 use App\Models\Employee;
@@ -83,110 +82,11 @@ class MonitoringScheduleController extends Controller
             ->orderBy('period')
             ->get();
 
-        $mappedItems = DailySchedule::mapListTableCollection($items)->values();
-
-        if ($module === 'in-person' && $request->boolean('include_free_rooms')) {
-            $mappedItems = $mappedItems->concat($this->freeRoomRowsForDate($date))->values();
-        }
-
         return response()->json([
             'date' => $date,
             'dateNotice' => $dateNotice,
-            'items' => $mappedItems,
+            'items' => DailySchedule::mapListTableCollection($items)->values(),
         ]);
-    }
-
-    private function freeRoomRowsForDate(string $date): \Illuminate\Support\Collection
-    {
-        $normalizeRoom = static function (?string $value): string {
-            $s = mb_strtolower(trim((string) $value));
-            $s = preg_replace('/\s+/', ' ', $s) ?? $s;
-            return $s;
-        };
-
-        $scheduledRooms = DailySchedule::query()
-            ->where('date', $date)
-            ->pluck('room')
-            ->filter(fn ($r) => trim((string) $r) !== '')
-            ->flatMap(function ($r) use ($normalizeRoom) {
-                $full = $normalizeRoom((string) $r);
-                $list = [$full];
-                $short = trim(explode(' - ', $full)[0]);
-                if ($short !== '' && $short !== $full) {
-                    $list[] = $short;
-                }
-                return $list;
-            })
-            ->unique()
-            ->flip();
-
-        $excludedKeywords = ['trực tuyến', 'online', 'ngoài', 'ngoai', 'thực hành ngoài'];
-
-        return Classroom::query()
-            ->with('buildingBlock')
-            ->where(function ($q) {
-                $q->whereNull('is_inactive')->orWhere('is_inactive', false);
-            })
-            ->orderBy('name')
-            ->get()
-            ->filter(function (Classroom $classroom) use ($scheduledRooms, $normalizeRoom, $excludedKeywords) {
-                $roomName = trim((string) $classroom->name);
-                if ($roomName === '') {
-                    return false;
-                }
-
-                $buildingName = trim((string) ($classroom->buildingBlock?->name ?? ''));
-                $combined = mb_strtolower($buildingName.' '.$roomName);
-                foreach ($excludedKeywords as $kw) {
-                    if (str_contains($combined, $kw)) {
-                        return false;
-                    }
-                }
-                if (in_array(mb_strtoupper($buildingName), ['THN', 'THỰC HÀNH NGOÀI'], true)) {
-                    return false;
-                }
-
-                $normFull = $normalizeRoom($roomName);
-                $normShort = trim(explode(' - ', $normFull)[0]);
-
-                return ! $scheduledRooms->has($normFull) && ! $scheduledRooms->has($normShort);
-            })
-            ->map(function (Classroom $classroom) use ($date) {
-                $buildingName = trim((string) ($classroom->buildingBlock?->name ?? ''));
-                $buildingCode = trim((string) ($classroom->buildingBlock?->code ?? ''));
-                $resolvedBuilding = $buildingName !== '' ? $buildingName : $buildingCode;
-                $roomName = trim((string) $classroom->name);
-
-                return [
-                    'id' => 'free-room-'.$classroom->id,
-                    'is_free_room' => true,
-                    'date' => $date,
-                    'building' => $resolvedBuilding,
-                    'building_label' => $resolvedBuilding,
-                    'building_code' => $buildingCode,
-                    'room' => $roomName,
-                    'room_label' => $roomName,
-                    'period' => '',
-                    'type' => (string) ($classroom->room_type ?? ''),
-                    'department' => '',
-                    'class' => '',
-                    'student_count' => $classroom->seating_capacity,
-                    'lecturer' => '',
-                    'content' => 'Phòng trống (không có lịch)',
-                    'status' => 'Phòng tự do',
-                    'employee' => '',
-                    'attending_students' => null,
-                    'incident' => '',
-                    'incident_detail' => '',
-                    'recognition_date' => '',
-                    'note' => '',
-                    'is_notification' => false,
-                    'has_evidence' => false,
-                    'has_incident' => false,
-                    'is_recorded' => false,
-                ];
-            })
-            ->values();
     }
 
     public function show(string $module, DailySchedule $schedule): JsonResponse
