@@ -848,7 +848,14 @@ export function catalogTablePage(config) {
                 this.fetchList();
             }
             if (hasCkeditorField) {
-                preloadCatalogCkeditorCompose();
+                const warmCkeditor = () => {
+                    void preloadCatalogCkeditorCompose().catch(() => {});
+                };
+                if ('requestIdleCallback' in window) {
+                    window.requestIdleCallback(warmCkeditor, { timeout: 2500 });
+                } else {
+                    window.setTimeout(warmCkeditor, 1500);
+                }
             }
         },
 

@@ -1,8 +1,5 @@
-import { destroyComposeEditor, mountComposeEditor } from './ckeditor-compose.js';
-
-
-
 let ckeditorComposePreloadPromise = null;
+let ckeditorComposeModule = null;
 
 
 
@@ -15,17 +12,19 @@ const catalogMountState = new WeakMap();
 
 
 export function preloadCatalogCkeditorCompose() {
-
     if (!ckeditorComposePreloadPromise) {
-
-        ckeditorComposePreloadPromise = import('./ckeditor-compose.js').catch(() => {});
-
+        ckeditorComposePreloadPromise = import('./ckeditor-compose.js')
+            .then((mod) => {
+                ckeditorComposeModule = mod;
+                return mod;
+            })
+            .catch((error) => {
+                ckeditorComposePreloadPromise = null;
+                throw error;
+            });
     }
 
-
-
     return ckeditorComposePreloadPromise;
-
 }
 
 
@@ -223,7 +222,7 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
                     return;
                 }
 
-                await preloadCatalogCkeditorCompose();
+                const { mountComposeEditor } = await preloadCatalogCkeditorCompose();
 
                 const editors = editorMap(this);
 
@@ -340,19 +339,13 @@ export function catalogCkeditorMethods(ckeditorFieldKeys, formFields) {
                 instances.map(async (editor) => {
 
                     try {
-
+                        const destroyFn = ckeditorComposeModule?.destroyComposeEditor;
                         await Promise.race([
-
-                            destroyComposeEditor(editor),
-
+                            destroyFn ? destroyFn(editor) : editor?.destroy?.(),
                             new Promise((resolve) => {
-
                                 setTimeout(resolve, 3000);
-
                             }),
-
                         ]);
-
                     } catch {
 
                         // ignore

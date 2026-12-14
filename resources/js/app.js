@@ -7,9 +7,6 @@ import { registerHeader } from './header.js';
 import { registerLanguage } from './language.js';
 import { registerNttuColumnResize } from './nttu-column-resize.js';
 import { registerGlobalTableSelection } from './global-table-selection.js';
-// Eager-load critical pages so hosting works even if dynamic chunks are missing.
-import './monitoring-schedules.js';
-import { registerSystemParameters } from './system-parameters.js';
 
 window.Alpine = Alpine;
 
@@ -20,7 +17,6 @@ registerAvatarInput(Alpine);
 registerNttuShell(Alpine);
 registerHeader(Alpine);
 registerLanguage(Alpine);
-registerSystemParameters(Alpine);
 registerGlobalTableSelection(Alpine);
 
 function hasXData(fragment) {
@@ -55,7 +51,17 @@ async function loadPageModules() {
     if (document.getElementById('system-overview-charts')) {
         loaders.push(import('./system-overview-charts.js'));
     }
-    // monitoring-schedules + system-parameters: loaded eagerly above
+    if (hasXData('monitoringSchedulesPage')) {
+        loaders.push(import('./monitoring-schedules.js').then(({ monitoringSchedulesPage }) => {
+            window.monitoringSchedulesPage = monitoringSchedulesPage;
+            Alpine.data('monitoringSchedulesPage', monitoringSchedulesPage);
+        }));
+    }
+    if (hasXData('systemParametersPage')) {
+        loaders.push(import('./system-parameters.js').then(({ registerSystemParameters }) => {
+            registerSystemParameters(Alpine);
+        }));
+    }
     if (hasXData('dailyScheduleSettingsPage')) {
         loaders.push(import('./daily-schedule-settings.js').then(({ registerDailyScheduleSettings }) => {
             registerDailyScheduleSettings(Alpine);

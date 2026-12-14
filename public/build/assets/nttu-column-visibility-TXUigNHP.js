@@ -1,0 +1,1 @@
+function e(e,t=!0){let n={};return e.forEach(e=>{n[e]=t}),n}export{e as t};

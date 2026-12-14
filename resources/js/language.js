@@ -58,6 +58,8 @@ import en from './locales/en.json';
 const translations = { vi, en };
 
 let observerStarted = false;
+let mutationObserver = null;
+let hasNonDefaultTranslation = false;
 
 export function getLanguage() {
     try {
@@ -192,43 +194,70 @@ function translateAriaLabel(el, lang) {
 }
 
 export function applyI18n(lang = getLanguage(), root = document) {
-    translateTextNodes(lang, root);
-    root.querySelectorAll('[data-i18n]').forEach((el) => translateElementText(el, lang));
+    const normalizedLang = lang === 'en' ? 'en' : 'vi';
+    document.documentElement.lang = normalizedLang;
+
+    // Giao diện mặc định đã viết sẵn bằng tiếng Việt; tránh quét toàn bộ DOM không cần thiết khi đang ở 'vi'.
+    if (normalizedLang === 'vi' && !hasNonDefaultTranslation) {
+        return;
+    }
+
+    if (normalizedLang !== 'vi') {
+        hasNonDefaultTranslation = true;
+        startMutationObserver();
+    }
+
+    translateTextNodes(normalizedLang, root);
+    root.querySelectorAll('[data-i18n]').forEach((el) => translateElementText(el, normalizedLang));
 
     root.querySelectorAll('.sidebar-label, .page-section-title, .i18n-auto, .nttu-footer-text').forEach((el) => {
         if (!el.hasAttribute('data-i18n')) {
-            translateElementText(el, lang);
+            translateElementText(el, normalizedLang);
         }
     });
 
-    root.querySelectorAll('[data-i18n-placeholder], [placeholder]').forEach((el) => translatePlaceholder(el, lang));
-    root.querySelectorAll('[data-i18n-title], [title]').forEach((el) => translateTitle(el, lang));
-    root.querySelectorAll('[data-i18n-aria-label], [aria-label]').forEach((el) => translateAriaLabel(el, lang));
-
-    document.documentElement.lang = lang === 'en' ? 'en' : 'vi';
+    root.querySelectorAll('[data-i18n-placeholder], [placeholder]').forEach((el) => translatePlaceholder(el, normalizedLang));
+    root.querySelectorAll('[data-i18n-title], [title]').forEach((el) => translateTitle(el, normalizedLang));
+    root.querySelectorAll('[data-i18n-aria-label], [aria-label]').forEach((el) => translateAriaLabel(el, normalizedLang));
 
     const titleKey = document.documentElement.getAttribute('data-page-title-key');
-    if (titleKey && hasTranslation(titleKey, lang)) {
-        document.title = t(titleKey, lang);
-    } else if (hasTranslation(document.title, lang)) {
-        document.title = t(document.title, lang);
+    if (titleKey && hasTranslation(titleKey, normalizedLang)) {
+        document.title = t(titleKey, normalizedLang);
+    } else if (hasTranslation(document.title, normalizedLang)) {
+        document.title = t(document.title, normalizedLang);
+    }
+
+    if (normalizedLang === 'vi' && root === document) {
+        hasNonDefaultTranslation = false;
+        stopMutationObserver();
     }
 }
 
+function stopMutationObserver() {
+    if (mutationObserver) {
+        mutationObserver.disconnect();
+        mutationObserver = null;
+    }
+    observerStarted = false;
+}
+
 function startMutationObserver() {
-    if (observerStarted || typeof MutationObserver === 'undefined') {
+    if (observerStarted || typeof MutationObserver === 'undefined' || !document.body) {
         return;
     }
 
     observerStarted = true;
     let timer = null;
 
-    const observer = new MutationObserver(() => {
+    mutationObserver = new MutationObserver(() => {
+        if (getLanguage() === 'vi' && !hasNonDefaultTranslation) {
+            return;
+        }
         window.clearTimeout(timer);
-        timer = window.setTimeout(() => applyI18n(getLanguage()), 120);
+        timer = window.setTimeout(() => applyI18n(getLanguage()), 150);
     });
 
-    observer.observe(document.body, { childList: true, subtree: true, characterData: false });
+    mutationObserver.observe(document.body, { childList: true, subtree: true, characterData: false });
 }
 
 export function setLanguage(lang) {
@@ -255,8 +284,11 @@ export function registerLanguage(Alpine) {
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        applyI18n();
-        startMutationObserver();
+        const currentLang = getLanguage();
+        applyI18n(currentLang);
+        if (currentLang !== 'vi') {
+            startMutationObserver();
+        }
     });
 
     window.addEventListener('nttu-language-changed', (event) => {

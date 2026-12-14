@@ -1,11 +1,85 @@
-import {
-    decodeViolationImage,
-    scanViolationVideoFrame,
-    violationFindStudent,
-    violationParseScannedCode,
-} from './violation-card-scanner.js';
-
 let violationHtml5QrcodeModule = null;
+let violationCardScannerModule = null;
+
+async function loadViolationCardScanner() {
+    if (!violationCardScannerModule) {
+        violationCardScannerModule = await import('./violation-card-scanner.js');
+    }
+
+    return violationCardScannerModule;
+}
+
+function violationParseScannedCode(raw) {
+    const trimmed = String(raw || '').trim();
+    const candidates = new Set();
+    const add = (value) => {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized) {
+            candidates.add(normalized);
+        }
+    };
+
+    if (!trimmed) {
+        return { displayCode: '', candidates: [], isCCCD: false, scannedName: '' };
+    }
+
+    if (trimmed.includes('|')) {
+        const parts = trimmed.split('|');
+        const citizenId = String(parts[0] || '').trim();
+        const scannedName = String(parts[2] || parts[1] || '').trim();
+        add(citizenId);
+        return {
+            displayCode: citizenId || trimmed,
+            candidates: [...candidates],
+            isCCCD: true,
+            scannedName,
+        };
+    }
+
+    add(trimmed);
+    const compact = trimmed.replace(/\s+/g, '');
+    add(compact);
+
+    const digitsOnly = compact.replace(/\D/g, '');
+    if (digitsOnly) {
+        add(digitsOnly);
+        add(digitsOnly.replace(/^0+/, ''));
+    }
+
+    const alnum = compact.replace(/[^a-zA-Z0-9]/g, '');
+    if (alnum) {
+        add(alnum);
+    }
+
+    return {
+        displayCode: trimmed,
+        candidates: [...candidates],
+        isCCCD: false,
+        scannedName: '',
+    };
+}
+
+function violationFindStudent(map, candidates) {
+    for (const code of candidates) {
+        if (map?.[code]) {
+            return { student: map[code], matchedCode: code };
+        }
+    }
+
+    const keys = Object.keys(map || {});
+    for (const code of candidates) {
+        if (code.length < 5) {
+            continue;
+        }
+
+        const suffixHit = keys.find((key) => key.endsWith(code) || code.endsWith(key));
+        if (suffixHit) {
+            return { student: map[suffixHit], matchedCode: suffixHit };
+        }
+    }
+
+    return null;
+}
 
 const violationRuntimeStore = new WeakMap();
 
@@ -362,6 +436,7 @@ export function violationFormMethods() {
             this.violationDocumentExtracting = true;
             try {
                 const blob = await dataUrlToBlob(this.form.document_photo);
+                const { decodeViolationImage } = await loadViolationCardScanner();
                 const decodedText = await decodeViolationImage(blob, 'auto');
                 if (!decodedText) {
                     throw new Error('Không đọc được mã trên ảnh giấy tờ. Hãy chụp lại rõ hơn, đủ sáng và đưa mã vào giữa khung.');
@@ -672,6 +747,7 @@ export function violationFormMethods() {
 
                 rt.turboBusy = true;
                 try {
+                    const { scanViolationVideoFrame } = await loadViolationCardScanner();
                     const hit = await scanViolationVideoFrame(video, this.violationScannerMode);
                     this.violationUpdateScannerFocus(hit);
                     if (hit?.text) {
@@ -699,6 +775,7 @@ export function violationFormMethods() {
             this.violationScannerError = null;
 
             try {
+                const { decodeViolationImage } = await loadViolationCardScanner();
                 const decodedText = await decodeViolationImage(fileOrBlob, 'auto');
                 if (!decodedText) {
                     throw new Error('Không đọc được mã QR/Barcode trên ảnh. Hãy chụp lại gần hơn, đủ sáng và giữ mã trong khung.');
