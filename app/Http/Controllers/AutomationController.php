@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\AutomationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AutomationController extends Controller
 {
@@ -103,5 +104,16 @@ class AutomationController extends Controller
         $result = $this->automation->runDueTasks();
 
         return response()->json($result);
+    }
+
+    public function webCronTick(): JsonResponse
+    {
+        if (Cache::has('automation:web_cron_cooldown')) {
+            return response()->json(['ok' => true, 'skipped' => true]);
+        }
+
+        Cache::put('automation:web_cron_cooldown', now()->toIso8601String(), 240);
+
+        return response()->json($this->automation->runDueTasks());
     }
 }

@@ -130,6 +130,30 @@
 
     </div>
 
+    @auth
+    <script>
+        (function () {
+            const KEY = 'nttu_web_cron_last_ping';
+            const INTERVAL = 5 * 60 * 1000;
+            function pingWebCron() {
+                if (document.visibilityState === 'hidden') return;
+                const last = parseInt(localStorage.getItem(KEY) || '0', 10);
+                const now = Date.now();
+                if (now - last < INTERVAL) return;
+                localStorage.setItem(KEY, String(now));
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch('/automation/web-cron', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                }).catch(() => {});
+            }
+            setTimeout(pingWebCron, 6000);
+            setInterval(pingWebCron, INTERVAL);
+        })();
+    </script>
+    @endauth
+
 </body>
 
 </html>

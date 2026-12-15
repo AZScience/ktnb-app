@@ -184,6 +184,7 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::post('monitoring/fetch-meet-link', [MonitoringScheduleController::class, 'fetchMeetLink'])->name('monitoring.schedules.fetch-meet-link');
     Route::post('monitoring/fetch-svtx-audit', [MonitoringScheduleController::class, 'fetchSvtxAudit'])->name('monitoring.schedules.fetch-svtx-audit');
     Route::post('monitoring/automation/run/{task}', [AutomationController::class, 'runMonitoringBatch'])->name('monitoring.automation.run');
+    Route::post('automation/web-cron', [AutomationController::class, 'webCronTick'])->middleware('throttle:12,1')->name('automation.web-cron');
     Route::get('monitoring/{module}/data', [MonitoringScheduleController::class, 'data'])
         ->whereIn('module', ['online', 'in-person', 'exams', 'external-practice', 'homeroom'])
         ->name('monitoring.schedules.data');

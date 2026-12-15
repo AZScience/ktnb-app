@@ -258,6 +258,12 @@ class ScheduleExcelService
             $rowNum++;
         }
 
+        $firstDate = trim((string) ($items->first()->date ?? ''));
+        if ($firstDate !== '') {
+            app(DigitalSignatureService::class)->appendExcelVerificationSheet($spreadsheet, 'schedule', $firstDate);
+            $spreadsheet->setActiveSheetIndex(0);
+        }
+
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);
             $writer->save('php://output');
@@ -347,6 +353,12 @@ class ScheduleExcelService
         );
 
         $filename = $options['filename'] ?? 'LichHoc_'.date('d-m-Y_H-i').'.xlsx';
+
+        $firstDate = trim((string) ($items->first()->date ?? ''));
+        if ($firstDate !== '') {
+            app(DigitalSignatureService::class)->appendExcelVerificationSheet($spreadsheet, 'schedule', $firstDate);
+            $spreadsheet->setActiveSheetIndex(0);
+        }
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

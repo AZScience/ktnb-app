@@ -688,4 +688,71 @@ class DigitalSignatureService
             'original_filename' => $originalName,
         ];
     }
+
+    /**
+     * Tự động đính kèm sheet XAC_THUC_CHU_KY_SO vào file Excel xuất ra nếu ngày đó đã được ký số hợp lệ.
+     */
+    public function appendExcelVerificationSheet(\PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet, string $documentType, string $displayDate): void
+    {
+        if (! Schema::hasTable('signed_documents') || trim($displayDate) === '') {
+            return;
+        }
+
+        $doc = SignedDocument::query()
+            ->where('document_type', $documentType)
+            ->where('document_date', $displayDate)
+            ->where('status', 'valid')
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (! $doc) {
+            return;
+        }
+
+        $verifyUrl = route('digital-signatures.verify', $doc->verification_code);
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('CHU_KY_SO');
+        $sheet->setCellValue('A1', 'CHỨNG THỰC CHỮ KÝ SỐ ĐIỆN TỬ (RSA-2048 & SHA-256)');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setARGB('FF065F46');
+
+        $rows = [
+            ['Mã xác thực', $doc->verification_code],
+            ['Tiêu đề chứng từ', $doc->document_title],
+            ['Ngày chứng từ', $doc->document_date],
+            ['Trạng thái', 'HỢP LỆ (Đã ký số nội bộ)'],
+            ['Đường dẫn xác thực', $verifyUrl],
+            ['Mã băm SHA-256', $doc->content_hash],
+        ];
+
+        $r = 3;
+        foreach ($rows as [$k, $v]) {
+            $sheet->setCellValue("A{$r}", $k);
+            $sheet->setCellValue("B{$r}", $v);
+            $sheet->getStyle("A{$r}")->getFont()->setBold(true);
+            $r++;
+        }
+
+        $r++;
+        $sheet->setCellValue("A{$r}", 'DANH SÁCH NGƯỜI KÝ');
+        $sheet->getStyle("A{$r}")->getFont()->setBold(true);
+        $r++;
+        $sheet->setCellValue("A{$r}", 'Vai trò');
+        $sheet->setCellValue("B{$r}", 'Họ tên');
+        $sheet->setCellValue("C{$r}", 'Chức vụ / Đơn vị');
+        $sheet->setCellValue("D{$r}", 'Thời gian ký');
+        $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true);
+        $r++;
+
+        foreach (($doc->signatures ?? []) as $entry) {
+            $sheet->setCellValue("A{$r}", $entry['role_label'] ?? '');
+            $sheet->setCellValue("B{$r}", $entry['signer_name'] ?? '');
+            $sheet->setCellValue("C{$r}", trim(($entry['signer_title'] ?? '').' — '.($entry['signer_department'] ?? ''), ' —'));
+            $sheet->setCellValue("D{$r}", $entry['signed_at_label'] ?? '');
+            $r++;
+        }
+
+        foreach (['A' => 24, 'B' => 36, 'C' => 36, 'D' => 24] as $col => $width) {
+            $sheet->getColumnDimension($col)->setWidth($width);
+        }
+    }
 }

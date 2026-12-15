@@ -121,6 +121,9 @@ class DailyReportExportService
             // Tự động tạo sheet MINHCHUNG nếu có hình ảnh minh chứng
             $this->appendEvidenceSheet($spreadsheet, $categories, $displayDate);
 
+            // Tự động gắn sheet CHU_KY_SO nếu báo cáo ngày đã được ký số hợp lệ
+            app(DigitalSignatureService::class)->appendExcelVerificationSheet($spreadsheet, 'daily_report', $displayDate);
+
             $spreadsheet->setActiveSheetIndex(0);
 
             $filename = $this->buildFilename($officerFullName);

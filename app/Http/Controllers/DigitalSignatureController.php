@@ -8,6 +8,7 @@ use App\Models\Petition;
 use App\Models\ServiceRequest;
 use App\Models\SignedDocument;
 use App\Models\StudentViolation;
+use App\Services\ActivityLogService;
 use App\Services\DigitalSignatureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,7 @@ class DigitalSignatureController extends Controller
 {
     public function __construct(
         private DigitalSignatureService $signatures,
+        private ActivityLogService $activityLogs,
     ) {}
 
     public function index(Request $request): View
@@ -155,6 +157,7 @@ class DigitalSignatureController extends Controller
             ]);
 
             $sig = $this->signatures->setupOrUpdateProfile($request->user(), $data);
+            $this->activityLogs->log('update', 'Chữ ký số', "Cập nhật hồ sơ chữ ký số cá nhân ({$sig->signer_name})");
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -234,6 +237,8 @@ class DigitalSignatureController extends Controller
                 $request->ip()
             );
 
+            $this->activityLogs->log('create', 'Chữ ký số', "Ký số chứng từ {$doc->verification_code}: {$doc->document_title}");
+
             $printUrl = route('digital-signatures.print', $doc);
             $verifyUrl = route('digital-signatures.verify', $doc->verification_code);
 
@@ -266,6 +271,7 @@ class DigitalSignatureController extends Controller
             $pin = (string) $request->input('pin', '');
             $roleLabel = (string) $request->input('role_label', 'Lãnh đạo phê duyệt');
             $doc = $this->signatures->coSignDocument($signedDocument, $request->user(), $pin, $roleLabel, $request->ip());
+            $this->activityLogs->log('update', 'Chữ ký số', "Ký duyệt bổ sung ({$roleLabel}) cho chứng từ {$doc->verification_code}");
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -295,6 +301,7 @@ class DigitalSignatureController extends Controller
 
         $reason = (string) $request->input('reason', 'Thu hồi theo yêu cầu');
         $this->signatures->revokeDocument($signedDocument, $user, $reason);
+        $this->activityLogs->log('delete', 'Chữ ký số', "Thu hồi chữ ký số chứng từ {$signedDocument->verification_code} — Lý do: {$reason}");
 
         if ($request->expectsJson()) {
             return response()->json(['ok' => true, 'message' => 'Đã thu hồi chữ ký số của chứng từ.']);

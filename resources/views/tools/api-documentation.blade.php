@@ -15,7 +15,7 @@
     ];
 @endphp
 
-<div x-data="{ tab: 'overview' }" class="mx-auto max-w-5xl space-y-4">
+<div x-data="{ tab: 'overview' }" class="w-full space-y-4">
     <div class="nttu-card overflow-hidden shadow-sm">
         <div class="flex flex-col gap-3 border-b px-4 py-4 md:flex-row md:items-center md:justify-between md:px-6">
             <div>

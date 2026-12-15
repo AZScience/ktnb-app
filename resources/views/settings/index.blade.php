@@ -4,7 +4,7 @@
 @section('page-title', 'Cài đặt hệ thống')
 @section('page-description', 'Tùy chỉnh giao diện và cách thức hoạt động của ứng dụng.')
 @section('content')
-<div x-data="settingsPage(@js($securityConfig))" class="mx-auto max-w-4xl space-y-6">
+<div x-data="settingsPage(@js($securityConfig))" class="w-full space-y-6">
   {{-- Giao diện & Ngôn ngữ --}}
   <div class="nttu-card shadow-sm">
     <div class="flex items-center gap-4 border-b px-6 py-5">

@@ -27,7 +27,7 @@
         canDelete: @js($pagePerms['delete']),
         canExport: @js($pagePerms['export']),
     })"
-    class="mx-auto max-w-6xl space-y-6"
+    class="w-full space-y-6"
 >
     <div x-show="toast" x-cloak
         class="fixed top-4 right-4 z-[70] max-w-md rounded-lg px-4 py-3 text-sm text-white shadow-lg flex items-center justify-between gap-3"
