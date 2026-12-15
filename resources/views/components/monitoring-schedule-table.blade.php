@@ -57,29 +57,31 @@
     </div>
     <div class="nttu-card">
         <div class="py-3 px-4 border-b flex flex-wrap justify-between items-center gap-3">
-            <h2 class="text-xl font-semibold flex items-center gap-2 text-gray-800">
-                @if($uiConfig['iconToolbar'])
-                @if(($uiConfig['cardIcon'] ?? '') === 'laptop')
-                <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-                @elseif(($uiConfig['cardIcon'] ?? '') === 'monitor-check')
-                <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M8.5 2.206a2 2 0 0 0-1 1.728l-1 8.5A2 2 0 0 0 8.5 14H12m0 0h3.5a2 2 0 0 0 1.974-1.566l1-8.5A2 2 0 0 0 16.5 2.206 2 2 0 0 0 15 3.172V11m-6 6h6"/><path d="m9 12 2 2 4-4"/></svg>
-                @elseif(($uiConfig['cardIcon'] ?? '') === 'book-check')
-                <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 10 2 2 4-4"/></svg>
-                @elseif(($uiConfig['cardIcon'] ?? '') === 'truck')
-                <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17h4"/><path d="M5 17h2a2 2 0 0 0 2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 0 2 2h2"/><path d="M7 11h10"/></svg>
-                @else
-                <svg class="h-6 w-6 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 12h6"/><path d="M8 8h6"/><circle cx="16" cy="8" r="2"/></svg>
-                @endif
-                @endif
-                <span x-text="'{{ $cardTitle }}'"></span>
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <h2 class="text-xl font-semibold inline-flex items-center gap-2 text-gray-800 shrink-0">
+                    @if($uiConfig['iconToolbar'])
+                    @if(($uiConfig['cardIcon'] ?? '') === 'laptop')
+                    <svg class="h-6 w-6 shrink-0 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+                    @elseif(($uiConfig['cardIcon'] ?? '') === 'monitor-check')
+                    <svg class="h-6 w-6 shrink-0 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M8.5 2.206a2 2 0 0 0-1 1.728l-1 8.5A2 2 0 0 0 8.5 14H12m0 0h3.5a2 2 0 0 0 1.974-1.566l1-8.5A2 2 0 0 0 16.5 2.206 2 2 0 0 0 15 3.172V11m-6 6h6"/><path d="m9 12 2 2 4-4"/></svg>
+                    @elseif(($uiConfig['cardIcon'] ?? '') === 'book-check')
+                    <svg class="h-6 w-6 shrink-0 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 10 2 2 4-4"/></svg>
+                    @elseif(($uiConfig['cardIcon'] ?? '') === 'truck')
+                    <svg class="h-6 w-6 shrink-0 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17h4"/><path d="M5 17h2a2 2 0 0 0 2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 0 2 2h2"/><path d="M7 11h10"/></svg>
+                    @else
+                    <svg class="h-6 w-6 shrink-0 text-[var(--nttu-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 12h6"/><path d="M8 8h6"/><circle cx="16" cy="8" r="2"/></svg>
+                    @endif
+                    @endif
+                    <span x-text="'{{ $cardTitle }}'"></span>
+                </h2>
                 @if(in_array($module, ['in-person', 'online']))
-                <div id="{{ $module }}-include-filters" class="inline-flex items-center gap-2.5 ml-3 text-xs font-normal text-gray-700 select-none bg-blue-50/70 px-2.5 py-1 rounded-md border border-blue-200">
-                    <span class="text-gray-500 font-medium text-[11px]">Bao gồm:</span>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700">
+                <div id="{{ $module }}-include-filters" class="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-full text-xs font-normal text-gray-700 select-none bg-blue-50/70 px-2.5 py-1.5 rounded-md border border-blue-200">
+                    <span class="text-gray-500 font-medium text-[11px] whitespace-nowrap">Bao gồm:</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700 whitespace-nowrap">
                         <input type="checkbox" x-model="includeExams" @change="toggleIncludeFilter()" class="chk-exams rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                         <span class="font-medium text-gray-800">{{ $module === 'online' ? 'Lớp thi' : 'Phòng thi' }}</span>
                     </label>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700 whitespace-nowrap">
                         <input type="checkbox" x-model="includeHomeroom" @change="toggleIncludeFilter()" class="chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                         <span class="font-medium text-gray-800">Sinh hoạt</span>
                     </label>
@@ -87,20 +89,20 @@
                 @if($module === 'in-person')
                 <button type="button"
                     @click="openFreeRoomsModal()"
-                    class="inline-flex items-center gap-1.5 ml-2 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+                    class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
                     title="Xem danh sách các phòng không có lịch trong khung đang xem">
-                    <svg class="h-3.5 w-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                     <span>Phòng tự do</span>
                     <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" x-text="freeRoomItems.length"></span>
                 </button>
                 @endif
                 @endif
                 @if(in_array($module, ['online', 'homeroom']))
-                <div class="inline-flex items-center gap-1.5 ml-2">
+                <div class="inline-flex flex-wrap items-center gap-1.5 max-w-full">
                     <button type="button"
                         @click="runBatchAutomation('meet_links')"
                         :disabled="runningBatchTask !== null"
-                        class="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-sky-200 bg-sky-50/80 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động tìm link Google Meet hàng loạt cho các lớp thiếu link ngày đang xem">
                         <span x-text="runningBatchTask === 'meet_links' ? 'Đang lấy link...' : 'Lấy link hàng loạt'"></span>
                     </button>
@@ -108,14 +110,14 @@
                     <button type="button"
                         @click="runBatchAutomation('svtx_audit')"
                         :disabled="runningBatchTask !== null"
-                        class="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1.5 text-xs font-medium text-teal-700 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động đồng bộ kết quả chấm công SVTX cho tất cả lớp TX ngày đang xem">
                         <span x-text="runningBatchTask === 'svtx_audit' ? 'Đang đồng bộ SVTX...' : 'Đồng bộ SVTX'"></span>
                     </button>
                     @endif
                 </div>
                 @endif
-            </h2>
+            </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if($uiConfig['iconToolbar'])
                 <button type="button" @click="openAdvancedFilter()" class="relative rounded-md p-2 text-orange-500 hover:bg-orange-50" title="Bộ lọc nâng cao">
