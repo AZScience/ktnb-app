@@ -763,12 +763,18 @@ class DigitalSignatureService
     public function embedUserSignatureImageInWorksheet(
         \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet,
         int $signatureStartRow,
-        int $mergeStartCol,
-        int $mergeEndCol,
+        int|string $mergeStartCol,
+        int|string $mergeEndCol,
         ?User $user = null,
         ?string $fallbackSignerName = null,
         int $heightPx = 62
     ): bool {
+        $startColIdx = is_int($mergeStartCol)
+            ? $mergeStartCol
+            : \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString((string) $mergeStartCol);
+        $endColIdx = is_int($mergeEndCol)
+            ? $mergeEndCol
+            : \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString((string) $mergeEndCol);
         if (! Schema::hasTable('user_digital_signatures')) {
             return false;
         }
@@ -825,7 +831,7 @@ class DigitalSignatureService
             }
         }
 
-        $anchorColIndex = (int) floor(($mergeStartCol + $mergeEndCol) / 2);
+        $anchorColIndex = (int) floor(($startColIdx + $endColIdx) / 2);
         $anchorCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(max(1, $anchorColIndex));
 
         $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
