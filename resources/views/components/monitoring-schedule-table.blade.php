@@ -103,7 +103,7 @@
                         :disabled="runningBatchTask !== null"
                         class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-sky-200 bg-sky-50/80 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động tìm link Google Meet hàng loạt cho các lớp thiếu link ngày đang xem">
-                        <span x-text="runningBatchTask === 'meet_links' ? 'Đang lấy link...' : 'Lấy link hàng loạt'"></span>
+                        <span x-text="runningBatchTask === 'meet_links' ? 'Đang lấy link...' : 'Lấy link'"></span>
                     </button>
                     @if($module === 'online')
                     <button type="button"
@@ -111,7 +111,7 @@
                         :disabled="runningBatchTask !== null"
                         class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1.5 text-xs font-medium text-teal-700 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động đồng bộ kết quả chấm công SVTX cho tất cả lớp TX ngày đang xem">
-                        <span x-text="runningBatchTask === 'svtx_audit' ? 'Đang đồng bộ SVTX...' : 'Đồng bộ SVTX'"></span>
+                        <span x-text="runningBatchTask === 'svtx_audit' ? 'Đang đồng bộ...' : 'Đồng bộ'"></span>
                     </button>
                     @endif
                 </div>
