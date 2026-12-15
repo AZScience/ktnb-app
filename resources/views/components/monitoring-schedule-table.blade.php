@@ -75,15 +75,14 @@
                     <span x-text="'{{ $cardTitle }}'"></span>
                 </h2>
                 @if(in_array($module, ['in-person', 'online']))
-                <div id="{{ $module }}-include-filters" class="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-full text-xs font-normal text-gray-700 select-none bg-blue-50/70 px-2.5 py-1.5 rounded-md border border-blue-200">
-                    <span class="text-gray-500 font-medium text-[11px] whitespace-nowrap">Bao gồm:</span>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700 whitespace-nowrap">
-                        <input type="checkbox" x-model="includeExams" @change="toggleIncludeFilter()" class="chk-exams rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
-                        <span class="font-medium text-gray-800">{{ $module === 'online' ? 'Lớp thi' : 'Phòng thi' }}</span>
+                <div id="{{ $module }}-include-filters" class="inline-flex flex-wrap items-center gap-2 select-none">
+                    <label class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-blue-200 bg-blue-50/80 px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 transition cursor-pointer">
+                        <input type="checkbox" x-model="includeExams" @change="toggleIncludeFilter()" class="chk-exams rounded border-blue-300 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer">
+                        <span>{{ $module === 'online' ? 'Lớp thi' : 'Phòng thi' }}</span>
                     </label>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-700 whitespace-nowrap">
-                        <input type="checkbox" x-model="includeHomeroom" @change="toggleIncludeFilter()" class="chk-homeroom rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
-                        <span class="font-medium text-gray-800">Sinh hoạt</span>
+                    <label class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50/80 px-2.5 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100 transition cursor-pointer">
+                        <input type="checkbox" x-model="includeHomeroom" @change="toggleIncludeFilter()" class="chk-homeroom rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer">
+                        <span>Sinh hoạt</span>
                     </label>
                 </div>
                 @if($module === 'in-person')
