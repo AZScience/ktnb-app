@@ -8,6 +8,8 @@ use App\Models\Petition;
 use App\Models\ServiceRequest;
 use App\Models\SignedDocument;
 use App\Models\StudentViolation;
+use App\Models\User;
+use App\Models\UserDigitalSignature;
 use App\Services\ActivityLogService;
 use App\Services\DigitalSignatureService;
 use Illuminate\Http\JsonResponse;
@@ -142,6 +144,77 @@ class DigitalSignatureController extends Controller
         }
 
         return response()->json(['items' => $items]);
+    }
+
+    public function signers(Request $request): JsonResponse
+    {
+        $this->signatures->ensureTables();
+        $currentUserId = (int) $request->user()->id;
+
+        $signers = UserDigitalSignature::query()
+            ->where('is_active', true)
+            ->orderBy('signer_name')
+            ->get(['user_id', 'signer_name', 'signer_title', 'signer_department'])
+            ->map(fn (UserDigitalSignature $s) => [
+                'user_id' => (int) $s->user_id,
+                'signer_name' => $s->signer_name,
+                'signer_title' => $s->signer_title,
+                'signer_department' => $s->signer_department,
+                'is_current' => (int) $s->user_id === $currentUserId,
+            ])
+            ->values()
+            ->all();
+
+        return response()->json([
+            'ok' => true,
+            'current_user_id' => $currentUserId,
+            'signers' => $signers,
+        ]);
+    }
+
+    public function applyStamp(Request $request): JsonResponse
+    {
+        try {
+            $this->signatures->ensureTables();
+            $pin = (string) $request->input('pin', '');
+            $signerUserId = (int) ($request->input('signer_user_id') ?: $request->user()->id);
+            $targetUser = $signerUserId === (int) $request->user()->id
+                ? $request->user()
+                : User::query()->findOrFail($signerUserId);
+
+            $sig = $this->signatures->assertValidPin($targetUser, $pin);
+            $image = $sig->signature_image;
+            $signedAt = now('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
+
+            if (empty($image)) {
+                $safeName = htmlspecialchars($sig->signer_name, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $safeTitle = htmlspecialchars(trim(($sig->signer_title ? $sig->signer_title.' — ' : '').($sig->signer_department ?: '')), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120" viewBox="0 0 360 120">'
+                    .'<rect x="4" y="4" width="352" height="112" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>'
+                    .'<text x="180" y="34" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#15803d">✓ ĐÃ KÝ SỐ ĐIỆN TỬ</text>'
+                    .'<text x="180" y="64" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="bold" fill="#0f2d6b">'.$safeName.'</text>'
+                    .'<text x="180" y="86" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" fill="#475569">'.$safeTitle.'</text>'
+                    .'<text x="180" y="104" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="#64748b">'.$signedAt.'</text>'
+                    .'</svg>';
+                $image = 'data:image/svg+xml;base64,'.base64_encode($svg);
+            }
+
+            $context = trim((string) $request->input('context', 'Biểu mẫu'));
+            $this->activityLogs->log('update', 'Chữ ký số', "Áp dụng chữ ký số của {$sig->signer_name} vào {$context}");
+
+            return response()->json([
+                'ok' => true,
+                'signature_image' => $image,
+                'signer_name' => $sig->signer_name,
+                'signer_title' => $sig->signer_title,
+                'signed_at' => $signedAt,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function saveProfile(Request $request): JsonResponse|RedirectResponse

@@ -268,6 +268,8 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
 
     Route::get('tools/digital-signatures', [DigitalSignatureController::class, 'index'])->name('digital-signatures.index');
     Route::get('tools/digital-signatures/sources', [DigitalSignatureController::class, 'sourceOptions'])->name('digital-signatures.sources');
+    Route::get('tools/digital-signatures/signers', [DigitalSignatureController::class, 'signers'])->name('digital-signatures.signers');
+    Route::post('tools/digital-signatures/apply-stamp', [DigitalSignatureController::class, 'applyStamp'])->name('digital-signatures.apply-stamp');
     Route::post('tools/digital-signatures/profile', [DigitalSignatureController::class, 'saveProfile'])->name('digital-signatures.profile');
     Route::post('tools/digital-signatures/sign', [DigitalSignatureController::class, 'sign'])->name('digital-signatures.sign');
     Route::post('tools/digital-signatures/{signedDocument}/co-sign', [DigitalSignatureController::class, 'coSign'])->name('digital-signatures.co-sign');
