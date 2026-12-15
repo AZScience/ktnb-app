@@ -810,14 +810,37 @@ class DigitalSignatureService
             return false;
         }
 
-        // Lưu cache ảnh chữ ký theo user + hash để an toàn với streamDownload
+        // Lưu cache ảnh chữ ký (đã tự động cắt lề thừa) theo user + hash
         $cacheDir = storage_path('framework/cache/signatures');
         if (! is_dir($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
-        $imgPath = $cacheDir.'/sig_'.$sig->user_id.'_'.substr(md5($binary), 0, 12).'.'.$ext;
+        $imgPath = $cacheDir.'/sig_trim_'.$sig->user_id.'_'.substr(md5($binary), 0, 12).'.png';
         if (! is_file($imgPath)) {
-            file_put_contents($imgPath, $binary);
+            $written = false;
+            if (function_exists('imagecreatefromstring') && function_exists('imagepng')) {
+                $im = @imagecreatefromstring($binary);
+                if ($im !== false) {
+                    imagesavealpha($im, true);
+                    $cropped = $this->cropTransparentMargins($im);
+                    if ($cropped !== null) {
+                        imagesavealpha($cropped, true);
+                        $written = @imagepng($cropped, $imgPath);
+                        if ($cropped !== $im) {
+                            imagedestroy($cropped);
+                        }
+                    } else {
+                        $written = @imagepng($im, $imgPath);
+                    }
+                    imagedestroy($im);
+                }
+            }
+            if (! $written) {
+                $imgPath = $cacheDir.'/sig_'.$sig->user_id.'_'.substr(md5($binary), 0, 12).'.'.$ext;
+                if (! is_file($imgPath)) {
+                    file_put_contents($imgPath, $binary);
+                }
+            }
         }
 
         if (! is_file($imgPath)) {
@@ -825,25 +848,114 @@ class DigitalSignatureService
         }
 
         // Đảm bảo chiều cao 3 dòng vùng ký đủ để ảnh không đè chữ
+        $totalHeightPt = 0.0;
         for ($r = $signatureStartRow; $r <= $signatureStartRow + 2; $r++) {
-            if ($worksheet->getRowDimension($r)->getRowHeight() < 22) {
+            $h = (float) $worksheet->getRowDimension($r)->getRowHeight();
+            if ($h < 22) {
                 $worksheet->getRowDimension($r)->setRowHeight(22);
+                $h = 22.0;
             }
+            $totalHeightPt += $h;
+        }
+        $totalHeightPx = (int) round($totalHeightPt * 1.333);
+
+        // Tính kích thước hiển thị thực tế của ảnh chữ ký
+        $imgSize = @getimagesize($imgPath);
+        $origW = (int) ($imgSize[0] ?? 180);
+        $origH = max(1, (int) ($imgSize[1] ?? 60));
+        $renderH = min($heightPx, max(44, $totalHeightPx - 8));
+        $renderW = (int) round($origW * ($renderH / $origH));
+
+        // Tính chính xác tổng chiều rộng (px) của các cột gộp để căn giữa ngang
+        $colWidthsPx = [];
+        $totalWidthPx = 0;
+        $defaultColWidth = (float) $worksheet->getDefaultColumnDimension()->getWidth();
+        if ($defaultColWidth <= 0) {
+            $defaultColWidth = 8.43;
+        }
+        for ($c = $startColIdx; $c <= $endColIdx; $c++) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $w = (float) $worksheet->getColumnDimension($colLetter)->getWidth();
+            if ($w <= 0) {
+                $w = $defaultColWidth;
+            }
+            $px = max(24, (int) round($w * 7.5 + 5));
+            $colWidthsPx[$c] = $px;
+            $totalWidthPx += $px;
         }
 
-        $anchorColIndex = (int) floor(($startColIdx + $endColIdx) / 2);
-        $anchorCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(max(1, $anchorColIndex));
+        // Thu nhỏ thêm nếu ảnh rộng hơn 85% vùng gộp
+        if ($renderW > $totalWidthPx * 0.85 && $renderW > 0) {
+            $scale = ($totalWidthPx * 0.85) / $renderW;
+            $renderW = (int) round($renderW * $scale);
+            $renderH = max(28, (int) round($renderH * $scale));
+        }
+
+        $targetOffsetX = max(0, (int) round(($totalWidthPx - $renderW) / 2));
+        $anchorColIdx = $startColIdx;
+        $remainingX = $targetOffsetX;
+        for ($c = $startColIdx; $c <= $endColIdx; $c++) {
+            if ($remainingX < $colWidthsPx[$c] || $c === $endColIdx) {
+                $anchorColIdx = $c;
+                break;
+            }
+            $remainingX -= $colWidthsPx[$c];
+        }
+
+        $anchorCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(max(1, $anchorColIdx));
+        $offsetY = max(2, (int) round(($totalHeightPx - $renderH) / 2));
 
         $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
         $drawing->setName('DigitalSignature');
         $drawing->setDescription('Chữ ký số: '.$sig->signer_name);
         $drawing->setPath($imgPath);
-        $drawing->setHeight($heightPx);
+        $drawing->setHeight($renderH);
         $drawing->setCoordinates($anchorCol.$signatureStartRow);
-        $drawing->setOffsetX(16);
-        $drawing->setOffsetY(4);
+        $drawing->setOffsetX($remainingX);
+        $drawing->setOffsetY($offsetY);
         $drawing->setWorksheet($worksheet);
 
         return true;
+    }
+
+    private function cropTransparentMargins(\GdImage $im): ?\GdImage
+    {
+        $w = imagesx($im);
+        $h = imagesy($im);
+        $minX = $w;
+        $minY = $h;
+        $maxX = -1;
+        $maxY = -1;
+
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $rgba = imagecolorat($im, $x, $y);
+                $alpha = ($rgba & 0x7F000000) >> 24;
+                $r = ($rgba >> 16) & 0xFF;
+                $g = ($rgba >> 8) & 0xFF;
+                $b = $rgba & 0xFF;
+                $isVisible = $alpha < 120 && ! ($r > 248 && $g > 248 && $b > 248);
+                if ($isVisible) {
+                    if ($x < $minX) $minX = $x;
+                    if ($y < $minY) $minY = $y;
+                    if ($x > $maxX) $maxX = $x;
+                    if ($y > $maxY) $maxY = $y;
+                }
+            }
+        }
+
+        if ($maxX < $minX || $maxY < $minY) {
+            return null;
+        }
+
+        $pad = 6;
+        $x0 = max(0, $minX - $pad);
+        $y0 = max(0, $minY - $pad);
+        $cropW = min($w - $x0, ($maxX - $minX + 1) + $pad * 2);
+        $cropH = min($h - $y0, ($maxY - $minY + 1) + $pad * 2);
+
+        $cropped = imagecrop($im, ['x' => $x0, 'y' => $y0, 'width' => $cropW, 'height' => $cropH]);
+
+        return $cropped !== false ? $cropped : null;
     }
 }
