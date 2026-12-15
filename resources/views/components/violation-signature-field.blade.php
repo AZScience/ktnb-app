@@ -66,22 +66,10 @@
             }
         },
      }">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <label class="flex items-center gap-2 text-sm text-gray-500">
-            <x-form-field-icon name="briefcase" tone="blue" />
-            <span>{{ $field['label'] }}</span>
-        </label>
-        <div x-show="!isViewMode" class="inline-flex items-center gap-1.5">
-            <button type="button" @click.stop="violationOpenSignature()"
-                class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50/80 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100">
-                Ký trực tiếp
-            </button>
-            <button type="button" @click.stop="openDigitalSign()"
-                class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/80 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100">
-                Dùng chữ ký số
-            </button>
-        </div>
-    </div>
+    <label class="flex items-center gap-2 text-sm text-gray-500">
+        <x-form-field-icon name="briefcase" tone="blue" />
+        <span>{{ $field['label'] }}</span>
+    </label>
 
     <div class="relative h-[100px] w-full overflow-hidden rounded-lg border-2 border-dashed transition-all"
          :class="form.signature_base64 ? 'border-[var(--nttu-primary)]/50 bg-cyan-50/30' : 'border-gray-300 hover:border-[var(--nttu-primary)]/30'"
@@ -98,6 +86,17 @@
         <button type="button" x-show="form.signature_base64 && !isViewMode" @click.stop="violationClearSignature()"
                 class="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow">
             <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+    </div>
+
+    <div x-show="!isViewMode" class="flex flex-wrap items-center gap-1.5 pt-1">
+        <button type="button" @click.stop="violationOpenSignature()"
+            class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50/80 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition">
+            Ký trực tiếp
+        </button>
+        <button type="button" @click.stop="openDigitalSign()"
+            class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition">
+            Dùng chữ ký số
         </button>
     </div>
 

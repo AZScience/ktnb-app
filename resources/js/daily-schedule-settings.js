@@ -330,18 +330,35 @@ export function registerDailyScheduleSettings(Alpine) {
             async fetchData() {
                 const url = this.buildDataUrl();
                 if (!url) return;
+                if (this._fetchController) {
+                    try { this._fetchController.abort(); } catch (_) {}
+                }
+                const controller = new AbortController();
+                this._fetchController = controller;
                 this.loading = true;
                 try {
                     const res = await fetch(url, {
+                        credentials: 'same-origin',
+                        signal: controller.signal,
                         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     });
-                    if (!res.ok) throw new Error('Không tải được lịch học');
+                    if (!res.ok) {
+                        if (res.status === 401 || res.status === 419) {
+                            throw new Error('Phiên đăng nhập đã hết hạn, vui lòng tải lại trang.');
+                        }
+                        throw new Error(`Không tải được lịch học (HTTP ${res.status})`);
+                    }
                     const payload = await res.json();
-                    this.items = payload.items || [];
+                    if (this._fetchController === controller) {
+                        this.items = Array.isArray(payload.items) ? payload.items : [];
+                    }
                 } catch (err) {
+                    if (err?.name === 'AbortError') return;
                     this.showToast(err.message || 'Lỗi tải dữ liệu', 'error');
                 } finally {
-                    this.loading = false;
+                    if (this._fetchController === controller) {
+                        this.loading = false;
+                    }
                 }
             },
 
@@ -830,24 +847,52 @@ export function registerDailyScheduleSettings(Alpine) {
                     return false;
                 }
                 if (f.buildings?.length && !f.buildings.some((building) => this.buildingMatchesFilter(item, building))) return false;
-                if (f.departments?.length && !f.departments.includes(item.department)) return false;
-                if (f.rooms?.length && !f.rooms.includes(item.room)) return false;
-                if (f.lecturers?.length) {
-                    const lecs = [item.lecturer, item.proctor1, item.proctor2, item.proctor3].filter(Boolean);
-                    if (!f.lecturers.some((l) => lecs.includes(l))) return false;
+                if (f.departments?.length) {
+                    const itemDept = String(item.department || '').trim().toLowerCase();
+                    if (!f.departments.some((d) => String(d || '').trim().toLowerCase() === itemDept)) return false;
                 }
-                if (f.periodSession !== 'all') {
-                    const parts = String(item.period || '').split(/→|->/).map((p) => parseInt(p.trim(), 10));
-                    const start = parts[0];
-                    if (Number.isNaN(start)) return false;
-                    if (f.periodSession === 'morning' && (start < 1 || start > 6)) return false;
-                    if (f.periodSession === 'afternoon' && (start < 7 || start > 12)) return false;
-                    if (f.periodSession === 'evening' && (start < 13 || start > 17)) return false;
-                    if (f.periodSession === 'custom') {
+                if (f.rooms?.length) {
+                    const itemRooms = [item.room, item.room_label]
+                        .map((r) => String(r || '').trim().toLowerCase())
+                        .filter(Boolean);
+                    if (!f.rooms.some((r) => itemRooms.includes(String(r || '').trim().toLowerCase()))) return false;
+                }
+                if (f.lecturers?.length) {
+                    const lecs = [item.lecturer, item.proctor1, item.proctor2, item.proctor3]
+                        .map((l) => String(l || '').trim().toLowerCase())
+                        .filter(Boolean);
+                    if (!f.lecturers.some((l) => lecs.includes(String(l || '').trim().toLowerCase()))) return false;
+                }
+                if (f.periodSession && f.periodSession !== 'all') {
+                    const pStr = String(item.period || '').toLowerCase();
+                    const nums = (pStr.match(/\d+/g) || []).map((n) => parseInt(n, 10)).filter((n) => !Number.isNaN(n));
+                    const minP = nums.length ? Math.min(...nums) : NaN;
+                    const maxP = nums.length ? Math.max(...nums) : NaN;
+
+                    if (f.periodSession === 'morning' || f.periodSession === 'ca1') {
+                        if (Number.isNaN(minP)) {
+                            if (!pStr.includes('sáng')) return false;
+                        } else if (maxP < 1 || minP > 6) {
+                            return false;
+                        }
+                    } else if (f.periodSession === 'afternoon' || f.periodSession === 'ca2') {
+                        if (Number.isNaN(minP)) {
+                            if (!pStr.includes('chiều')) return false;
+                        } else if (maxP < 7 || minP > 12) {
+                            return false;
+                        }
+                    } else if (f.periodSession === 'evening' || f.periodSession === 'ca3') {
+                        if (Number.isNaN(minP)) {
+                            if (!pStr.includes('tối')) return false;
+                        } else if (maxP < 13 || minP > 17) {
+                            return false;
+                        }
+                    } else if (f.periodSession === 'custom') {
+                        if (Number.isNaN(minP)) return false;
                         const pStart = parseInt(f.periodStart, 10);
                         const pEnd = parseInt(f.periodEnd, 10);
-                        if (!Number.isNaN(pStart) && start < pStart) return false;
-                        if (!Number.isNaN(pEnd) && start > pEnd) return false;
+                        if (!Number.isNaN(pStart) && maxP < pStart) return false;
+                        if (!Number.isNaN(pEnd) && minP > pEnd) return false;
                     }
                 }
                 return true;

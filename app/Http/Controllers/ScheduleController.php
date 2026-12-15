@@ -50,6 +50,7 @@ class ScheduleController extends Controller
     /** @return Collection<int, array<string, mixed>> */
     private function listTableItems(?Request $request = null)
     {
+        @ini_set('memory_limit', '256M');
         $query = DailySchedule::query()->forListTable();
 
         if ($request) {
@@ -69,6 +70,7 @@ class ScheduleController extends Controller
                         [$fromNorm, $toNorm] = [$toNorm, $fromNorm];
                     }
                     $this->reportQueries->whereDisplayDateBetween($query, 'date', $fromNorm, $toNorm);
+                    $query->limit(4000);
                 }
             } elseif ($from) {
                 $fromNorm = $this->normalizeScheduleDate($from);
@@ -77,7 +79,7 @@ class ScheduleController extends Controller
                 $query->where('date', $this->normalizeScheduleDate($date));
             } elseif ($request->boolean('all')) {
                 $this->reportQueries->orderByDisplayDate($query, 'date', 'desc');
-                $query->limit(5000);
+                $query->limit(3000);
             } else {
                 $query->where('date', date('d/m/Y'));
             }
