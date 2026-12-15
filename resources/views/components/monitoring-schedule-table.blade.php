@@ -91,7 +91,7 @@
                     class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
                     title="Xem danh sách các phòng không có lịch trong khung đang xem">
                     <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                    <span>Phòng tự do</span>
+                    <span>Phòng trống</span>
                     <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" x-text="freeRoomItems.length"></span>
                 </button>
                 @endif
@@ -1031,7 +1031,7 @@
     </div>
 
     @if($module === 'in-person')
-    {{-- Popup danh sách Phòng tự do --}}
+    {{-- Popup danh sách Phòng trống --}}
     <div x-show="freeRoomsModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
          @keydown.escape.window="freeRoomsModalOpen = false" @click.self="freeRoomsModalOpen = false">
         <div class="relative flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" @click.stop>
@@ -1039,7 +1039,7 @@
                 <div>
                     <h3 class="flex items-center gap-2 text-lg font-bold text-gray-900">
                         <svg class="h-5 w-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                        <span>Danh sách Phòng tự do</span>
+                        <span>Danh sách Phòng trống</span>
                         <span class="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white" x-text="filteredFreeRoomItems.length"></span>
                     </h3>
                     <p class="mt-0.5 text-xs text-gray-500">
@@ -1080,7 +1080,7 @@
                         <template x-if="filteredFreeRoomItems.length === 0">
                             <tr>
                                 <td colspan="4" class="py-10 text-center text-sm text-gray-500">
-                                    Không có phòng tự do nào phù hợp với điều kiện lọc.
+                                    Không có phòng trống nào phù hợp với điều kiện lọc.
                                 </td>
                             </tr>
                         </template>
@@ -1099,7 +1099,7 @@
             </div>
 
             <div class="flex items-center justify-between border-t bg-slate-50 px-5 py-3 text-xs text-gray-500">
-                <span>Tổng cộng <strong class="text-gray-800" x-text="filteredFreeRoomItems.length"></strong> phòng tự do</span>
+                <span>Tổng cộng <strong class="text-gray-800" x-text="filteredFreeRoomItems.length"></strong> phòng trống</span>
                 <button type="button" @click="freeRoomsModalOpen = false" class="rounded-md border border-gray-300 bg-white px-4 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
                     Đóng
                 </button>
