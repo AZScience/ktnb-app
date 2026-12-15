@@ -555,6 +555,14 @@ class ScheduleExcelService
         );
         $this->setExportFooterLine($sheet, $footerStartRow + 1, 'Người báo cáo', true, false, $mergeStart, $mergeEnd);
         $this->setExportFooterLine($sheet, $footerStartRow + 2, '(chữ ký)', false, true, $mergeStart, $mergeEnd);
+        app(DigitalSignatureService::class)->embedUserSignatureImageInWorksheet(
+            $sheet,
+            $footerStartRow + 3,
+            $mergeStart,
+            $mergeEnd,
+            auth()->user(),
+            $officerName
+        );
         $this->setExportFooterLine(
             $sheet,
             $footerStartRow + 6,

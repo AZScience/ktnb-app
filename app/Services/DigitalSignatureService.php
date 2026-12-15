@@ -755,4 +755,89 @@ class DigitalSignatureService
             $sheet->getColumnDimension($col)->setWidth($width);
         }
     }
+
+    /**
+     * Tự động chèn ảnh chữ ký số cá nhân của người đang xuất (hoặc khớp tên người báo cáo)
+     * vào vùng `(chữ ký)` trên worksheet Excel.
+     */
+    public function embedUserSignatureImageInWorksheet(
+        \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet,
+        int $signatureStartRow,
+        int $mergeStartCol,
+        int $mergeEndCol,
+        ?User $user = null,
+        ?string $fallbackSignerName = null,
+        int $heightPx = 62
+    ): bool {
+        if (! Schema::hasTable('user_digital_signatures')) {
+            return false;
+        }
+
+        $targetUser = $user ?? auth()->user();
+        $sig = null;
+
+        if ($targetUser instanceof User) {
+            $sig = UserDigitalSignature::query()
+                ->where('user_id', $targetUser->id)
+                ->where('is_active', true)
+                ->first();
+        }
+
+        if (! $sig && trim((string) $fallbackSignerName) !== '') {
+            $sig = UserDigitalSignature::query()
+                ->where('signer_name', trim((string) $fallbackSignerName))
+                ->where('is_active', true)
+                ->first();
+        }
+
+        if (! $sig || empty($sig->signature_image)) {
+            return false;
+        }
+
+        if (! preg_match('/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i', (string) $sig->signature_image, $m)) {
+            return false;
+        }
+
+        $ext = strtolower($m[1]) === 'jpeg' ? 'jpg' : strtolower($m[1]);
+        $binary = base64_decode($m[2], true);
+        if ($binary === false || $binary === '') {
+            return false;
+        }
+
+        // Lưu cache ảnh chữ ký theo user + hash để an toàn với streamDownload
+        $cacheDir = storage_path('framework/cache/signatures');
+        if (! is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0755, true);
+        }
+        $imgPath = $cacheDir.'/sig_'.$sig->user_id.'_'.substr(md5($binary), 0, 12).'.'.$ext;
+        if (! is_file($imgPath)) {
+            file_put_contents($imgPath, $binary);
+        }
+
+        if (! is_file($imgPath)) {
+            return false;
+        }
+
+        // Đảm bảo chiều cao 3 dòng vùng ký đủ để ảnh không đè chữ
+        for ($r = $signatureStartRow; $r <= $signatureStartRow + 2; $r++) {
+            if ($worksheet->getRowDimension($r)->getRowHeight() < 22) {
+                $worksheet->getRowDimension($r)->setRowHeight(22);
+            }
+        }
+
+        $anchorColIndex = (int) floor(($mergeStartCol + $mergeEndCol) / 2);
+        $anchorCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(max(1, $anchorColIndex));
+
+        $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+        $drawing->setName('DigitalSignature');
+        $drawing->setDescription('Chữ ký số: '.$sig->signer_name);
+        $drawing->setPath($imgPath);
+        $drawing->setHeight($heightPx);
+        $drawing->setCoordinates($anchorCol.$signatureStartRow);
+        $drawing->setOffsetX(16);
+        $drawing->setOffsetY(4);
+        $drawing->setWorksheet($worksheet);
+
+        return true;
+    }
 }

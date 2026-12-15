@@ -298,6 +298,14 @@ class StudentViolationReportExportService
         );
         $this->setFooterLine($worksheet, $footerStartRow + 1, 'Phần ký ban hành', true, false, $mergeStartCol, $mergeEndCol);
         $this->setFooterLine($worksheet, $footerStartRow + 2, '(chữ ký)', false, true, $mergeStartCol, $mergeEndCol);
+        app(DigitalSignatureService::class)->embedUserSignatureImageInWorksheet(
+            $worksheet,
+            $footerStartRow + 3,
+            $mergeStartCol,
+            $mergeEndCol,
+            auth()->user(),
+            $officerFullName
+        );
         $this->setFooterLine(
             $worksheet,
             $footerStartRow + 6,

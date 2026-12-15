@@ -170,6 +170,15 @@ class GoodDeedsGratitudeTemplateExportService
 
         $worksheet->setCellValue("J{$footerDateRow}", sprintf('Ngày %s tháng %s năm %s', $date->format('d'), $date->format('m'), $date->format('Y')));
         $worksheet->setCellValue("J{$signerTitleRow}", 'Người lập bảng');
+        app(DigitalSignatureService::class)->embedUserSignatureImageInWorksheet(
+            $worksheet,
+            $signerTitleRow + 1,
+            10,
+            12,
+            auth()->user(),
+            $officerFullName,
+            56
+        );
         $worksheet->setCellValue("J{$signerNameRow}", $officerFullName !== '' ? $officerFullName : 'Họ và tên');
         $worksheet->setCellValue("A{$noteRow}", 'Ghi chú: Biểu mẫu được cập nhật bắt đầu từ chu kỳ báo cáo tháng: 05/2025');
 

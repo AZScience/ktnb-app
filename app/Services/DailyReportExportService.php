@@ -111,6 +111,14 @@ class DailyReportExportService
                 $this->setFooterLine($worksheet, $footerStartRow, "Hồ Chí Minh, ngày {$d} tháng {$m} năm {$y}", false, true, $footerMergeStart, $footerMergeEnd);
                 $this->setFooterLine($worksheet, $footerStartRow + 1, 'Người báo cáo', true, false, $footerMergeStart, $footerMergeEnd);
                 $this->setFooterLine($worksheet, $footerStartRow + 2, '(chữ ký)', false, true, $footerMergeStart, $footerMergeEnd);
+                app(DigitalSignatureService::class)->embedUserSignatureImageInWorksheet(
+                    $worksheet,
+                    $footerStartRow + 3,
+                    $footerMergeStart,
+                    $footerMergeEnd,
+                    auth()->user(),
+                    $officerFullName
+                );
                 $this->setFooterLine($worksheet, $footerStartRow + 6, $officerFullName !== '' ? $officerFullName : 'Người báo cáo', true, false, $footerMergeStart, $footerMergeEnd);
             }
 
