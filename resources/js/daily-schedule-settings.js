@@ -715,11 +715,11 @@ export function registerDailyScheduleSettings(Alpine) {
                     const selects = modal.querySelectorAll('select');
                     selects.forEach((sel) => {
                         const mOpt = sel.querySelector('option[value="morning"], option[value="ca1"]');
-                        if (mOpt) mOpt.textContent = 'Ca 1 (Tiết 1 - 5)';
+                        if (mOpt) mOpt.textContent = 'Ca 1 (Tiết 1 - 6)';
                         const aOpt = sel.querySelector('option[value="afternoon"], option[value="ca2"]');
-                        if (aOpt) aOpt.textContent = 'Ca 2 (Tiết 6 - 10)';
+                        if (aOpt) aOpt.textContent = 'Ca 2 (Tiết 7 - 12)';
                         const eOpt = sel.querySelector('option[value="evening"], option[value="ca3"]');
-                        if (eOpt) eOpt.textContent = 'Ca 3 (Tiết 11 - 16)';
+                        if (eOpt) eOpt.textContent = 'Ca 3 (Tiết 13 - 17)';
                     });
                 } catch (_) {}
             },
