@@ -43,12 +43,13 @@
                 </h2>
                 <span class="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full"
                     x-show="dateRangeLabel" x-text="dateRangeLabel"></span>
-                <button type="button" x-show="canDelete" x-cloak @click="showDeleteAction = !showDeleteAction"
-                    class="rounded-full p-1.5 transition-colors"
-                    :class="showDeleteAction ? 'text-red-500 bg-red-50' : 'text-gray-400 hover:bg-gray-100'"
+                <label x-show="canDelete" x-cloak
+                    class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer select-none"
+                    :class="showDeleteAction ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-rose-200 bg-rose-50/80 text-rose-700 hover:bg-rose-100'"
                     title="Bật/tắt thao tác xóa nhanh">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                </button>
+                    <input type="checkbox" x-model="showDeleteAction" class="rounded border-rose-300 text-red-600 focus:ring-red-500 w-3.5 h-3.5 cursor-pointer">
+                    <span>Xóa nhanh</span>
+                </label>
                 <template x-if="showDeleteAction && (advancedFilters.fromDate || advancedFilters.date) && canDelete">
                     <button type="button" @click="confirmDeleteByDate()"
                         class="inline-flex items-center gap-2 rounded-md border border-red-100 bg-red-50 px-2 py-1 text-sm text-red-600 hover:bg-red-100">
