@@ -132,6 +132,7 @@
                      x-data="{
                         open: false,
                         query: '',
+                        panelStyle: '',
                         options: @js($field['options'] ?? []),
                         normalizeText(str) {
                             return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -146,44 +147,89 @@
                             if (!q) return this.options;
                             return this.options.filter((o) => this.normalizeText(o.label).includes(q) || this.normalizeText(o.value).includes(q));
                         },
+                        updatePosition() {
+                            const btn = this.$refs.triggerBtn;
+                            if (!btn) return;
+                            const rect = btn.getBoundingClientRect();
+                            const panelHeight = 270;
+                            const spaceBelow = window.innerHeight - rect.bottom - 12;
+                            const spaceAbove = rect.top - 12;
+                            const openUp = spaceBelow < 200 && spaceAbove > spaceBelow;
+                            const maxH = Math.max(160, Math.min(panelHeight, openUp ? spaceAbove : spaceBelow));
+                            const top = openUp ? Math.max(8, rect.top - maxH - 4) : (rect.bottom + 4);
+                            this.panelStyle = `position:fixed;left:${rect.left}px;top:${top}px;width:${rect.width}px;max-height:${maxH}px;z-index:99999;`;
+                        },
+                        toggleOpen() {
+                            this.open = !this.open;
+                            if (this.open) {
+                                this.updatePosition();
+                                this.$nextTick(() => {
+                                    this.updatePosition();
+                                    this.$refs.searchInput?.focus();
+                                });
+                            }
+                        },
+                        handleOutsideClick(e) {
+                            if (!this.open) return;
+                            if (this.$refs.triggerBtn?.contains(e.target)) return;
+                            if (this.$refs.dropdownPanel?.contains(e.target)) return;
+                            this.open = false;
+                        },
                         selectOption(opt) {
                             form['{{ $key }}'] = opt.value;
                             this.open = false;
                             this.query = '';
                         },
                      }"
-                     @click.outside="open = false">
+                     @mousedown.window="handleOutsideClick($event)"
+                     @resize.window="if (open) updatePosition()"
+                     @scroll.window.capture="if (open && !$refs.dropdownPanel?.contains($event.target)) updatePosition()">
                     <button type="button"
-                            @click="open = !open; if (open) $nextTick(() => $refs.searchInput?.focus())"
+                            x-ref="triggerBtn"
+                            @click="toggleOpen()"
                             class="nttu-form-control flex w-full items-center justify-between gap-2 text-left bg-white">
                         <span class="truncate" :class="!form['{{ $key }}'] ? 'text-gray-400' : 'text-gray-900'" x-text="selectedLabel"></span>
                         <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     </button>
-                    <div x-show="open" x-cloak
-                         class="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
-                        <div class="border-b border-slate-100 p-2 bg-slate-50/70">
-                            <input type="text"
-                                   x-ref="searchInput"
-                                   x-model="query"
-                                   @keydown.escape.stop="open = false"
-                                   placeholder="Nhập để tìm kiếm..."
-                                   class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[var(--nttu-primary)] focus:outline-none">
+                    <template x-teleport="body">
+                        <div x-show="open"
+                             x-cloak
+                             x-ref="dropdownPanel"
+                             :style="panelStyle"
+                             class="flex flex-col rounded-lg border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                            <div class="shrink-0 border-b border-slate-100 p-2 bg-slate-50">
+                                <input type="text"
+                                       x-ref="searchInput"
+                                       x-model="query"
+                                       @keydown.escape.stop="open = false"
+                                       placeholder="Nhập để tìm kiếm..."
+                                       style="height: 34px; padding: 6px 10px; font-size: 13px; line-height: 1.25;"
+                                       class="w-full rounded-md border border-slate-300 bg-white text-slate-800 focus:border-[var(--nttu-primary)] focus:outline-none">
+                            </div>
+                            <div class="min-h-0 flex-1 overflow-y-auto py-1">
+                                @if (empty($field['required']))
+                                    <button type="button"
+                                            x-show="!query.trim()"
+                                            @click="selectOption({ value: '', label: '---' })"
+                                            class="flex w-full items-center justify-between px-3 py-2 text-left text-sm leading-snug text-gray-400 hover:bg-blue-50 transition">
+                                        <span>---</span>
+                                    </button>
+                                @endif
+                                <template x-if="filteredOptions.length === 0">
+                                    <div class="px-3 py-2.5 text-sm text-gray-400">Không tìm thấy kết quả phù hợp.</div>
+                                </template>
+                                <template x-for="opt in filteredOptions" :key="'opt-{{ $key }}-' + opt.value">
+                                    <button type="button"
+                                            @click="selectOption(opt)"
+                                            class="flex w-full items-center justify-between px-3 py-2 text-left text-sm leading-snug hover:bg-blue-50 transition"
+                                            :class="String(form['{{ $key }}'] ?? '') === String(opt.value) ? 'bg-blue-50 font-semibold text-blue-700' : 'text-gray-700'">
+                                        <span class="truncate" x-text="opt.label"></span>
+                                        <span x-show="String(form['{{ $key }}'] ?? '') === String(opt.value)" class="text-blue-600 ml-2 shrink-0">✓</span>
+                                    </button>
+                                </template>
+                            </div>
                         </div>
-                        <div class="max-h-52 overflow-y-auto py-1">
-                            <template x-if="filteredOptions.length === 0">
-                                <div class="px-3 py-2 text-xs text-gray-400">Không tìm thấy kết quả phù hợp.</div>
-                            </template>
-                            <template x-for="opt in filteredOptions" :key="'opt-{{ $key }}-' + opt.value">
-                                <button type="button"
-                                        @click="selectOption(opt)"
-                                        class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-blue-50 transition"
-                                        :class="String(form['{{ $key }}'] ?? '') === String(opt.value) ? 'bg-blue-50 font-semibold text-blue-700' : 'text-gray-700'">
-                                    <span class="truncate" x-text="opt.label"></span>
-                                    <span x-show="String(form['{{ $key }}'] ?? '') === String(opt.value)" class="text-blue-600 ml-2">✓</span>
-                                </button>
-                            </template>
-                        </div>
-                    </div>
+                    </template>
                 </div>
             @elseif ($type === 'select')
                 <select class="nttu-form-control"
