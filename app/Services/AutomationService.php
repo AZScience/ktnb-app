@@ -534,13 +534,24 @@ class AutomationService
         $displayDate = $this->resolveTargetDisplayDate($options);
         $limit = max(1, min(100, (int) ($options['limit'] ?? $params['autoBatchLimit'] ?? 25)));
         $overwrite = (bool) ($options['overwrite'] ?? (($params['autoSvtxOverwrite'] ?? '0') === '1'));
+        $targetIds = is_array($options['ids'] ?? null)
+            ? array_values(array_filter(array_map('strval', $options['ids'])))
+            : [];
 
-        $schedules = DailySchedule::query()
-            ->where('date', $displayDate)
-            ->get()
-            ->filter(function (DailySchedule $row) use ($overwrite) {
+        $query = DailySchedule::query();
+        if (! empty($targetIds)) {
+            $query->whereIn('id', $targetIds);
+        } else {
+            $query->where('date', $displayDate);
+        }
+
+        $schedules = $query->get()
+            ->filter(function (DailySchedule $row) use ($overwrite, $targetIds) {
                 $combined = "{$row->class} {$row->room} {$row->content}";
                 if (stripos($combined, 'TX') === false) {
+                    return false;
+                }
+                if (empty($targetIds) && ! DailySchedule::itemMatchesModule($row, 'online')) {
                     return false;
                 }
                 if (! $overwrite && trim((string) $row->incident_detail) !== '') {
@@ -548,15 +559,18 @@ class AutomationService
                 }
 
                 return true;
-            })
-            ->take($limit)
-            ->values();
+            });
+
+        if (empty($targetIds)) {
+            $schedules = $schedules->take($limit);
+        }
+        $schedules = $schedules->values();
 
         if ($schedules->isEmpty()) {
             return [
                 'ok' => true,
                 'summary' => "Ngày {$displayDate}: không có lớp TX nào cần đồng bộ chấm công SVTX.",
-                'meta' => ['date' => $displayDate, 'checked' => 0, 'updated' => 0],
+                'meta' => ['date' => $displayDate, 'checked' => 0, 'updated' => 0, 'skipped' => 0],
             ];
         }
 
@@ -566,8 +580,9 @@ class AutomationService
 
         foreach ($schedules as $row) {
             $checked++;
+            $rowDate = (string) ($row->date ?: $displayDate);
             $res = $this->svtx->fetchAuditInfo([
-                'date' => $displayDate,
+                'date' => $rowDate,
                 'room' => (string) $row->room,
                 'class' => (string) $row->class,
                 'lecturer' => (string) $row->lecturer,
@@ -578,11 +593,20 @@ class AutomationService
             $detailText = trim((string) ($res['detail_text'] ?? $res['detail'] ?? ''));
             if ((! empty($res['success']) || ! empty($res['ok'])) && $detailText !== '') {
                 $row->incident_detail = $detailText;
-                if (trim((string) $row->meeting_link) === '' && ! empty($res['meet_link'])) {
-                    $row->meeting_link = trim((string) $res['meet_link']);
+                $meetLink = trim((string) ($res['google_meet'] ?? $res['meet_link'] ?? ''));
+                if ($meetLink !== '') {
+                    if (trim((string) $row->meeting_link) === '') {
+                        $row->meeting_link = $meetLink;
+                    }
+                    $existingNote = trim((string) ($row->note ?? ''));
+                    if ($existingNote === '') {
+                        $row->note = $meetLink;
+                    } elseif (! str_contains($existingNote, $meetLink)) {
+                        $row->note = $existingNote.' '.$meetLink;
+                    }
                 }
                 if (trim((string) $row->recognition_date) === '') {
-                    $row->recognition_date = $displayDate;
+                    $row->recognition_date = $rowDate;
                 }
                 if (trim((string) $row->employee) === '') {
                     $row->employee = 'Tự động (SVTX)';

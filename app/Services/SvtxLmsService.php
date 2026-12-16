@@ -130,12 +130,23 @@ class SvtxLmsService
         }
 
         try {
-            $client = $this->authenticate($baseUrl, $username, $password);
+            $clientKey = md5($baseUrl.'|'.$username);
+            $client = $this->cachedClients[$clientKey] ?? null;
+            if (! $client) {
+                $client = $this->authenticate($baseUrl, $username, $password);
+                if ($client) {
+                    $this->cachedClients[$clientKey] = $client;
+                }
+            }
             if (! $client) {
                 return $this->auditError('Đăng nhập Cổng SVTX thất bại. Vui lòng kiểm tra lại tài khoản/mật khẩu.');
             }
 
-            $pageData = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            $dateKey = $clientKey.'|'.trim((string) ($criteria['date'] ?? ''));
+            if (! isset($this->cachedSchedulePages[$dateKey])) {
+                $this->cachedSchedulePages[$dateKey] = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            }
+            $pageData = $this->cachedSchedulePages[$dateKey];
             $rows = $pageData['rows'];
             if (empty($rows)) {
                 return $this->auditError('Không có buổi học nào trên Cổng SVTX trong ngày đang xem.');

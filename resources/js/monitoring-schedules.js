@@ -2783,6 +2783,73 @@ export function monitoringSchedulesPage(config) {
                     return;
                 }
 
+                if (taskKey === 'svtx_audit') {
+                    const visibleRows = Array.isArray(this.filteredItems) && this.filteredItems.length > 0
+                        ? this.filteredItems
+                        : (Array.isArray(this.items) ? this.items : []);
+                    const txIds = visibleRows
+                        .filter((row) => {
+                            if (!row || !row.id) return false;
+                            const combined = `${row.class || ''} ${row.room || ''} ${row.content || ''}`;
+                            if (!/tx/i.test(combined)) return false;
+                            return String(row.incident_detail || '').trim() === '';
+                        })
+                        .map((row) => String(row.id));
+
+                    if (txIds.length === 0) {
+                        if (this.showToast) {
+                            this.showToast('Không có lớp TX nào đang hiển thị cần đồng bộ chấm công SVTX.', 'info');
+                        }
+                        return;
+                    }
+
+                    const chunkSize = 6;
+                    let totalChecked = 0;
+                    let totalUpdated = 0;
+                    let totalSkipped = 0;
+
+                    for (let i = 0; i < txIds.length; i += chunkSize) {
+                        const chunk = txIds.slice(i, i + chunkSize);
+                        const res = await fetch(`/monitoring/automation/run/${encodeURIComponent(taskKey)}`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': csrf,
+                            },
+                            body: JSON.stringify({
+                                date: this.date || '',
+                                module: config.module || '',
+                                ids: chunk,
+                            }),
+                        });
+                        const payload = await res.json().catch(() => ({}));
+                        if (!res.ok || !payload.ok) {
+                            throw new Error(payload.result?.summary || payload.message || 'Lỗi khi đồng bộ SVTX.');
+                        }
+                        const meta = payload.result?.meta || {};
+                        totalChecked += Number(meta.checked || chunk.length);
+                        totalUpdated += Number(meta.updated || 0);
+                        totalSkipped += Number(meta.skipped || 0);
+
+                        if (Number(meta.updated || 0) > 0 && typeof this.fetchScheduleData === 'function') {
+                            await this.fetchScheduleData(this.date, { silent: true });
+                        }
+                    }
+
+                    if (this.showToast) {
+                        this.showToast(
+                            `Đồng bộ SVTX thành công ${totalUpdated}/${totalChecked} lớp TX (chưa có dữ liệu: ${totalSkipped}).`,
+                            totalUpdated > 0 ? 'success' : 'info'
+                        );
+                    }
+                    if (typeof this.fetchScheduleData === 'function') {
+                        await this.fetchScheduleData(this.date, { silent: true });
+                    }
+                    return;
+                }
+
                 const res = await fetch(`/monitoring/automation/run/${encodeURIComponent(taskKey)}`, {
                     method: 'POST',
                     headers: {
