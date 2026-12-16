@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\TrackUserVisit;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use App\Models\Employee;
@@ -32,6 +34,12 @@ class AppServiceProvider extends ServiceProvider
         HttpSslConfigurator::apply();
 
         Schema::defaultStringLength(191);
+
+        $router = $this->app->make(Router::class);
+        $webGroup = $router->getMiddlewareGroups()['web'] ?? [];
+        if (! in_array(TrackUserVisit::class, $webGroup, true)) {
+            $router->pushMiddlewareToGroup('web', TrackUserVisit::class);
+        }
 
         View::composer([
             'layouts.nttu',
