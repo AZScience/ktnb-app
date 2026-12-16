@@ -227,6 +227,18 @@ function columnWidthAtIndex(table, colIndex) {
     return th ? Math.ceil(th.getBoundingClientRect().width) : 0;
 }
 
+function rowCellAtIndex(row, colIndex) {
+    const cells = row.cells;
+    if (!cells || colIndex < 0 || colIndex >= cells.length) {
+        return null;
+    }
+    const cell = cells[colIndex];
+    if (!cell || cell.tagName !== 'TD' || (cell.colSpan || 1) > 1) {
+        return null;
+    }
+    return cell;
+}
+
 function applyColumnWidthAtIndex(table, colIndex, widthPx) {
     const width = Math.max(0, Math.round(widthPx));
     const colgroup = ensureColgroup(table);
@@ -246,8 +258,8 @@ function applyColumnWidthAtIndex(table, colIndex, widthPx) {
     }
 
     table.querySelectorAll('tbody tr').forEach((row) => {
-        const cell = row.children[colIndex];
-        if (!cell || cell.tagName !== 'TD') {
+        const cell = rowCellAtIndex(row, colIndex);
+        if (!cell) {
             return;
         }
         cell.style.width = `${width}px`;
@@ -515,8 +527,8 @@ function applyFixedColumnWidthByIndex(table, colIndex, widthPx, kind) {
     }
 
     table.querySelectorAll('tbody tr').forEach((row) => {
-        const cell = row.children[colIndex];
-        if (!cell || cell.tagName !== 'TD') {
+        const cell = rowCellAtIndex(row, colIndex);
+        if (!cell || cell.dataset.col) {
             return;
         }
         cell.style.width = `${widthPx}px`;
