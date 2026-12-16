@@ -358,45 +358,53 @@ class AutomationService
         $displayDate = $this->resolveTargetDisplayDate($options);
         $limit = max(1, min(100, (int) ($options['limit'] ?? $params['autoBatchLimit'] ?? 25)));
         $moduleFilter = trim((string) ($options['module'] ?? ''));
+        $targetIds = is_array($options['ids'] ?? null)
+            ? array_values(array_filter(array_map('strval', $options['ids'])))
+            : [];
 
-        $schedules = DailySchedule::query()
-            ->where('date', $displayDate)
-            ->where(function ($q) {
-                $q->where(function ($q2) {
-                    $q2->whereNull('meeting_link')->orWhereRaw("TRIM(meeting_link) = ''");
-                })->where(function ($q3) {
-                    $q3->whereNull('note')
-                        ->orWhereRaw("TRIM(note) = ''")
-                        ->orWhere(function ($q4) {
-                            $q4->where('note', 'not like', '%meet.google.com%')
-                                ->where('note', 'not like', '%http%');
-                        });
-                });
-            })
-            ->get()
-            ->filter(function (DailySchedule $row) use ($moduleFilter) {
-                $b = mb_strtolower(trim((string) $row->building));
-                $r = mb_strtolower(trim((string) $row->room));
-                $isOnline = str_contains($b, 'trực tuyến') || str_contains($b, 'online')
-                    || str_contains($r, 'trực tuyến') || str_contains($r, 'online')
-                    || str_contains($r, 'meet') || str_contains($r, 'zoom') || str_contains($r, 'teams');
+        $query = DailySchedule::query();
+        if (! empty($targetIds)) {
+            $query->whereIn('id', $targetIds);
+        } else {
+            $query->where('date', $displayDate);
+        }
 
-                if ($moduleFilter === 'homeroom') {
-                    return $isOnline && (
-                        str_contains(mb_strtolower((string) $row->status), 'sinh hoạt')
-                        || preg_match('/\bSHCN[A-Z0-9_-]*\b/i', "{$row->room} {$row->content} {$row->class}")
-                    );
+        $schedules = $query->get()
+            ->filter(function (DailySchedule $row) use ($moduleFilter, $targetIds) {
+                // Nếu đã có cả link trong note lẫn meeting_link thì bỏ qua
+                $noteText = trim((string) ($row->note ?? ''));
+                $meetText = trim((string) ($row->meeting_link ?? ''));
+                $noteHasLink = (bool) preg_match('/(meet\.google\.com|https?:\/\/)/i', $noteText);
+                if ($noteHasLink && $meetText !== '') {
+                    return false;
                 }
 
-                return $isOnline;
-            })
-            ->take($limit)
-            ->values();
+                // Nếu người dùng truyền chính xác danh sách ID đang hiển thị trên bảng -> giữ nguyên
+                if (! empty($targetIds)) {
+                    return true;
+                }
+
+                if ($moduleFilter === 'homeroom') {
+                    return DailySchedule::itemMatchesModule($row, 'homeroom');
+                }
+
+                if ($moduleFilter === 'online') {
+                    return DailySchedule::itemMatchesModule($row, 'online');
+                }
+
+                return DailySchedule::itemMatchesModule($row, 'online')
+                    || DailySchedule::itemMatchesModule($row, 'homeroom');
+            });
+
+        if (empty($targetIds)) {
+            $schedules = $schedules->take($limit);
+        }
+        $schedules = $schedules->values();
 
         if ($schedules->isEmpty()) {
             return [
                 'ok' => true,
-                'summary' => "Ngày {$displayDate}: không có lớp Online nào còn thiếu link Meet.",
+                'summary' => "Ngày {$displayDate}: tất cả các lớp đang xem đều đã có link Meet.",
                 'meta' => ['date' => $displayDate, 'checked' => 0, 'updated' => 0],
             ];
         }
@@ -406,18 +414,32 @@ class AutomationService
         $hasLcmsCreds = trim((string) ($params['lcmsUser'] ?? '')) !== '';
         $updated = 0;
         $checked = 0;
-        $bySource = ['svtx' => 0, 'email' => 0, 'lcms' => 0];
+        $bySource = ['svtx' => 0, 'email' => 0, 'lcms' => 0, 'synced' => 0];
 
         foreach ($schedules as $row) {
             $checked++;
+            $existingNote = trim((string) ($row->note ?? ''));
+            $existingMeet = trim((string) ($row->meeting_link ?? ''));
+            $noteHasLink = (bool) preg_match('/(meet\.google\.com|https?:\/\/)/i', $existingNote);
+
+            // Trường hợp dữ liệu cũ đã có meeting_link nhưng chưa chép sang cột Ghi chú (note) -> đồng bộ ngay
+            if (! $noteHasLink && $existingMeet !== '' && preg_match('/(meet\.google\.com|https?:\/\/)/i', $existingMeet)) {
+                $row->note = $existingNote === '' ? $existingMeet : ($existingNote.' '.$existingMeet);
+                $row->save();
+                $updated++;
+                $bySource['synced']++;
+                continue;
+            }
+
             $classCode = trim((string) $row->class);
             $isTx = stripos($classCode, 'TX') !== false || stripos((string) $row->room, 'TX') !== false;
-            $isHomeroom = str_contains(mb_strtolower((string) $row->status), 'sinh hoạt')
+            $isHomeroom = $moduleFilter === 'homeroom'
+                || DailySchedule::itemMatchesModule($row, 'homeroom')
                 || (bool) preg_match('/\bSHCN[A-Z0-9_-]*\b/i', "{$row->room} {$row->content} {$classCode}");
 
             $context = [
                 'module' => $isHomeroom ? 'homeroom' : 'online',
-                'date' => $displayDate,
+                'date' => (string) ($row->date ?: $displayDate),
                 'room' => (string) $row->room,
                 'class' => $classCode,
                 'lecturer' => (string) $row->lecturer,
@@ -469,7 +491,6 @@ class AutomationService
 
             if ($foundLink) {
                 $row->meeting_link = $foundLink;
-                $existingNote = trim((string) ($row->note ?? ''));
                 if ($existingNote === '') {
                     $row->note = $foundLink;
                 } elseif (! str_contains($existingNote, $foundLink)) {
@@ -492,6 +513,9 @@ class AutomationService
         }
         if ($bySource['lcms'] > 0) {
             $sourceDetails[] = "LCMS: {$bySource['lcms']}";
+        }
+        if ($bySource['synced'] > 0) {
+            $sourceDetails[] = "Đồng bộ: {$bySource['synced']}";
         }
         $detailSuffix = ! empty($sourceDetails) ? ' ('.implode(', ', $sourceDetails).')' : '';
 

@@ -196,7 +196,15 @@ function applyLocalNotesToItems(module, items) {
             return item;
         }
 
-        return { ...item, note: map[key] };
+        const localNote = String(map[key] ?? '');
+        const serverNote = String(item?.note ?? '');
+        const serverHasLink = /(meet\.google\.com|https?:\/\/)/i.test(serverNote);
+        const localHasLink = /(meet\.google\.com|https?:\/\/)/i.test(localNote);
+        if (serverHasLink && !localHasLink) {
+            return item;
+        }
+
+        return { ...item, note: localNote };
     });
 }
 
@@ -2699,14 +2707,89 @@ export function monitoringSchedulesPage(config) {
         async runBatchAutomation(taskKey) {
             if (this.runningBatchTask) return;
             this.runningBatchTask = taskKey;
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
             try {
+                if (taskKey === 'meet_links') {
+                    const visibleRows = Array.isArray(this.filteredItems) && this.filteredItems.length > 0
+                        ? this.filteredItems
+                        : (Array.isArray(this.items) ? this.items : []);
+                    const missingIds = visibleRows
+                        .filter((row) => {
+                            if (!row || !row.id) return false;
+                            const noteStr = String(row.note || '');
+                            return !/(meet\.google\.com|https?:\/\/)/i.test(noteStr);
+                        })
+                        .map((row) => String(row.id));
+
+                    if (missingIds.length === 0) {
+                        if (this.showToast) {
+                            this.showToast('Tất cả các lớp đang hiển thị đều đã có link Meet.', 'info');
+                        }
+                        return;
+                    }
+
+                    // Chia lô nhỏ (6 lớp/lần) để tránh timeout server và cập nhật bảng realtime sau từng lô
+                    const chunkSize = 6;
+                    let totalChecked = 0;
+                    let totalUpdated = 0;
+                    const srcTotals = { svtx: 0, email: 0, lcms: 0, synced: 0 };
+
+                    for (let i = 0; i < missingIds.length; i += chunkSize) {
+                        const chunk = missingIds.slice(i, i + chunkSize);
+                        const res = await fetch(`/monitoring/automation/run/${encodeURIComponent(taskKey)}`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': csrf,
+                            },
+                            body: JSON.stringify({
+                                date: this.date || '',
+                                module: config.module || '',
+                                ids: chunk,
+                            }),
+                        });
+                        const payload = await res.json().catch(() => ({}));
+                        if (!res.ok || !payload.ok) {
+                            throw new Error(payload.result?.summary || payload.message || 'Lỗi khi lấy link hàng loạt.');
+                        }
+                        const meta = payload.result?.meta || {};
+                        totalChecked += Number(meta.checked || chunk.length);
+                        totalUpdated += Number(meta.updated || 0);
+                        const s = meta.sources || {};
+                        srcTotals.svtx += Number(s.svtx || 0);
+                        srcTotals.email += Number(s.email || 0);
+                        srcTotals.lcms += Number(s.lcms || 0);
+                        srcTotals.synced += Number(s.synced || 0);
+
+                        if (Number(meta.updated || 0) > 0 && typeof this.fetchScheduleData === 'function') {
+                            await this.fetchScheduleData(this.date, { silent: true });
+                        }
+                    }
+
+                    const parts = [];
+                    if (srcTotals.svtx > 0) parts.push(`SVTX: ${srcTotals.svtx}`);
+                    if (srcTotals.email > 0) parts.push(`Email: ${srcTotals.email}`);
+                    if (srcTotals.lcms > 0) parts.push(`LCMS: ${srcTotals.lcms}`);
+                    if (srcTotals.synced > 0) parts.push(`Đồng bộ: ${srcTotals.synced}`);
+                    const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+                    if (this.showToast) {
+                        this.showToast(`Đã cập nhật link Meet cho ${totalUpdated}/${totalChecked} lớp${suffix}.`, totalUpdated > 0 ? 'success' : 'info');
+                    }
+                    if (typeof this.fetchScheduleData === 'function') {
+                        await this.fetchScheduleData(this.date, { silent: true });
+                    }
+                    return;
+                }
+
                 const res = await fetch(`/monitoring/automation/run/${encodeURIComponent(taskKey)}`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                        'X-CSRF-TOKEN': csrf,
                     },
                     body: JSON.stringify({
                         date: this.date || '',

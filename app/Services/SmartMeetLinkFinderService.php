@@ -15,6 +15,9 @@ class SmartMeetLinkFinderService
 
     private const LEGACY_GAS_URL = 'https://script.google.com/macros/s/AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM/exec';
 
+    /** @var array<string, Client> */
+    private array $lcmsClients = [];
+
     /**
      * Những đường dẫn không phải phòng họp Google Meet thực tế.
      *
@@ -206,50 +209,57 @@ class SmartMeetLinkFinderService
         @file_put_contents($logFile, 'Queries ('.count($searchQueries).'): '.implode(' | ', $searchQueries)."\n\n", FILE_APPEND);
 
         try {
-            $client = new Client([
-                'cookies' => true,
-                'verify' => false,
-                'headers' => [
-                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-                ],
-            ]);
-
             $baseUrl = rtrim($lcmsUrl, '/');
-            $loginUrl = $baseUrl.'/login/index.php';
-            $res1 = $client->get($loginUrl, ['timeout' => 15, 'http_errors' => false]);
-            $html1 = (string) $res1->getBody();
+            $sessionKey = md5($baseUrl.'|'.$lcmsUser);
+            $client = $this->lcmsClients[$sessionKey] ?? null;
 
-            if (! preg_match('/name=["\']logintoken["\']\s+value=["\']([^"\']+)["\']/i', $html1, $mToken)) {
-                return [
-                    'link' => null,
-                    'score' => 0,
-                    'matched_label' => null,
-                    'error' => 'Không lấy được phiên đăng nhập LCMS (Moodle).',
-                ];
-            }
+            if (! $client) {
+                $client = new Client([
+                    'cookies' => true,
+                    'verify' => false,
+                    'headers' => [
+                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                    ],
+                ]);
 
-            $resLogin = $client->post($loginUrl, [
-                'form_params' => [
-                    'username' => $lcmsUser,
-                    'password' => $lcmsPass,
-                    'logintoken' => $mToken[1],
-                ],
-                'allow_redirects' => ['track_redirects' => true],
-                'timeout' => 15,
-                'http_errors' => false,
-            ]);
+                $loginUrl = $baseUrl.'/login/index.php';
+                $res1 = $client->get($loginUrl, ['timeout' => 15, 'http_errors' => false]);
+                $html1 = (string) $res1->getBody();
 
-            $loginHistory = $resLogin->getHeader('X-Guzzle-Redirect-History');
-            $afterLoginUrl = empty($loginHistory) ? $loginUrl : (string) end($loginHistory);
-            $afterLoginBody = (string) $resLogin->getBody();
-            if (str_contains($afterLoginUrl, '/login/index.php') && str_contains($afterLoginBody, 'loginerrors')) {
-                return [
-                    'link' => null,
-                    'score' => 0,
-                    'matched_label' => null,
-                    'error' => 'Đăng nhập LCMS (Moodle) thất bại. Vui lòng kiểm tra lại tài khoản/mật khẩu trong Tham số hệ thống.',
-                    'status' => 401,
-                ];
+                if (! preg_match('/name=["\']logintoken["\']\s+value=["\']([^"\']+)["\']/i', $html1, $mToken)) {
+                    return [
+                        'link' => null,
+                        'score' => 0,
+                        'matched_label' => null,
+                        'error' => 'Không lấy được phiên đăng nhập LCMS (Moodle).',
+                    ];
+                }
+
+                $resLogin = $client->post($loginUrl, [
+                    'form_params' => [
+                        'username' => $lcmsUser,
+                        'password' => $lcmsPass,
+                        'logintoken' => $mToken[1],
+                    ],
+                    'allow_redirects' => ['track_redirects' => true],
+                    'timeout' => 15,
+                    'http_errors' => false,
+                ]);
+
+                $loginHistory = $resLogin->getHeader('X-Guzzle-Redirect-History');
+                $afterLoginUrl = empty($loginHistory) ? $loginUrl : (string) end($loginHistory);
+                $afterLoginBody = (string) $resLogin->getBody();
+                if (str_contains($afterLoginUrl, '/login/index.php') && str_contains($afterLoginBody, 'loginerrors')) {
+                    return [
+                        'link' => null,
+                        'score' => 0,
+                        'matched_label' => null,
+                        'error' => 'Đăng nhập LCMS (Moodle) thất bại. Vui lòng kiểm tra lại tài khoản/mật khẩu trong Tham số hệ thống.',
+                        'status' => 401,
+                    ];
+                }
+
+                $this->lcmsClients[$sessionKey] = $client;
             }
 
             $checkedCourseUrls = [];

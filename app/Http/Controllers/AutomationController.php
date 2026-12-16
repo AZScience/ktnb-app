@@ -42,6 +42,9 @@ class AutomationController extends Controller
         if ($request->filled('limit')) {
             $options['limit'] = (int) $request->input('limit');
         }
+        if (is_array($request->input('ids'))) {
+            $options['ids'] = array_values(array_filter(array_map('strval', $request->input('ids'))));
+        }
         if ($request->has('overwrite')) {
             $options['overwrite'] = $request->boolean('overwrite');
         }

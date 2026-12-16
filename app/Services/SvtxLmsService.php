@@ -7,6 +7,12 @@ use Illuminate\Support\Facades\Log;
 
 class SvtxLmsService
 {
+    /** @var array<string, Client> */
+    private array $cachedClients = [];
+
+    /** @var array<string, array<string, mixed>> */
+    private array $cachedSchedulePages = [];
+
     public function __construct(
         private SystemParameterService $parameters,
     ) {}
@@ -24,13 +30,20 @@ class SvtxLmsService
             return [
                 'link' => null,
                 'score' => 0,
-                'error' => 'Chưa cấu hình tài khoản Cổng LMS Đào tạo Từ xa (SVTX) trong Tham số hệ thống → Trang LCMS.',
+                'error' => 'Chưa cấu hình tài khoản Cổng LMS Đào tạo Từ xa (SVTX) trong Tham số hệ thống → Trang liên kết.',
                 'row' => null,
             ];
         }
 
         try {
-            $client = $this->authenticate($baseUrl, $username, $password);
+            $clientKey = md5($baseUrl.'|'.$username);
+            $client = $this->cachedClients[$clientKey] ?? null;
+            if (! $client) {
+                $client = $this->authenticate($baseUrl, $username, $password);
+                if ($client) {
+                    $this->cachedClients[$clientKey] = $client;
+                }
+            }
             if (! $client) {
                 return [
                     'link' => null,
@@ -40,7 +53,11 @@ class SvtxLmsService
                 ];
             }
 
-            $pageData = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            $dateKey = $clientKey.'|'.trim((string) ($criteria['date'] ?? ''));
+            if (! isset($this->cachedSchedulePages[$dateKey])) {
+                $this->cachedSchedulePages[$dateKey] = $this->fetchSchedulePage($client, $baseUrl, (string) ($criteria['date'] ?? ''));
+            }
+            $pageData = $this->cachedSchedulePages[$dateKey];
             $rows = $pageData['rows'];
             if (empty($rows)) {
                 return [
