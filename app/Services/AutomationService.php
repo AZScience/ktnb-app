@@ -53,7 +53,7 @@ class AutomationService
             'meet_links' => [
                 'group' => 'monitoring',
                 'label' => 'Lấy link Google Meet hàng loạt',
-                'description' => 'Tự động tìm link Google Meet (SVTX / LCMS Moodle) cho các lớp Online & Sinh hoạt chưa có link trong ngày.',
+                'description' => 'Tự động tìm link Google Meet từ 3 nguồn (SVTX cho lớp TX; Email & LCMS Moodle cho các lớp còn lại) cho các lớp Online & Sinh hoạt chưa có link trong ngày.',
                 'enabled_key' => 'autoMeetEnabled',
                 'schedule_key' => 'autoMeetTime',
             ],
@@ -392,9 +392,12 @@ class AutomationService
             ];
         }
 
-        $controller = app(MonitoringScheduleController::class);
+        /** @var SmartMeetLinkFinderService $smartFinder */
+        $smartFinder = app(SmartMeetLinkFinderService::class);
+        $hasLcmsCreds = trim((string) ($params['lcmsUser'] ?? '')) !== '';
         $updated = 0;
         $checked = 0;
+        $bySource = ['svtx' => 0, 'email' => 0, 'lcms' => 0];
 
         foreach ($schedules as $row) {
             $checked++;
@@ -403,44 +406,55 @@ class AutomationService
             $isHomeroom = str_contains(mb_strtolower((string) $row->status), 'sinh hoạt')
                 || (bool) preg_match('/\bSHCN[A-Z0-9_-]*\b/i', "{$row->room} {$row->content} {$classCode}");
 
-            $foundLink = null;
-            // Ưu tiên SVTX cho lớp TX
-            if ($isTx) {
-                $svtxRes = $this->svtx->findMeetLink([
-                    'date' => $displayDate,
-                    'room' => (string) $row->room,
-                    'class' => $classCode,
-                    'lecturer' => (string) $row->lecturer,
-                    'period' => (string) $row->period,
-                    'subject' => (string) $row->content,
-                ]);
-                if (! empty($svtxRes['link'])) {
-                    $foundLink = trim((string) $svtxRes['link']);
-                }
-            }
+            $context = [
+                'module' => $isHomeroom ? 'homeroom' : 'online',
+                'date' => $displayDate,
+                'room' => (string) $row->room,
+                'class' => $classCode,
+                'lecturer' => (string) $row->lecturer,
+                'period' => (string) $row->period,
+                'subject' => (string) $row->content,
+                'content' => (string) $row->content,
+                'department' => (string) ($row->department ?? ''),
+                'is_homeroom' => $isHomeroom,
+            ];
 
-            // Fallback LCMS Moodle
-            if (! $foundLink && trim((string) ($params['lcmsUser'] ?? '')) !== '') {
-                $req = Request::create('/monitoring/fetch-meet-link', 'POST', [
-                    'module' => $isHomeroom ? 'homeroom' : 'online',
-                    'source' => 'lcms',
-                    'date' => $displayDate,
-                    'room' => (string) $row->room,
-                    'class' => $classCode,
-                    'lecturer' => (string) $row->lecturer,
-                    'period' => (string) $row->period,
-                    'subject' => (string) $row->content,
-                    'content' => (string) $row->content,
-                    'is_homeroom' => $isHomeroom,
-                ]);
+            $foundLink = null;
+            $matchedSource = null;
+
+            if ($isTx) {
+                // Lớp có mã chứa TX: lấy từ LMS Từ xa (SVTX)
                 try {
-                    $resp = $controller->fetchMeetLink($req);
-                    $data = json_decode((string) $resp->getContent(), true);
-                    if (! empty($data['link'])) {
-                        $foundLink = trim((string) $data['link']);
+                    $svtxRes = $this->svtx->findMeetLink($context);
+                    if (! empty($svtxRes['link'])) {
+                        $foundLink = trim((string) $svtxRes['link']);
+                        $matchedSource = 'svtx';
                     }
                 } catch (\Throwable) {
                     // Bỏ qua lỗi từng dòng để không gián đoạn batch
+                }
+            } else {
+                // Các lớp còn lại: tìm từ Email (ktnb@...) trước, nếu chưa có tìm tiếp từ LCMS (Moodle)
+                try {
+                    $emailRes = $smartFinder->findFromEmail($context);
+                    if (! empty($emailRes['link'])) {
+                        $foundLink = trim((string) $emailRes['link']);
+                        $matchedSource = 'email';
+                    }
+                } catch (\Throwable) {
+                    // Bỏ qua lỗi từng dòng
+                }
+
+                if (! $foundLink && $hasLcmsCreds) {
+                    try {
+                        $lcmsRes = $smartFinder->findFromLcms($context);
+                        if (! empty($lcmsRes['link'])) {
+                            $foundLink = trim((string) $lcmsRes['link']);
+                            $matchedSource = 'lcms';
+                        }
+                    } catch (\Throwable) {
+                        // Bỏ qua lỗi từng dòng
+                    }
                 }
             }
 
@@ -448,13 +462,28 @@ class AutomationService
                 $row->meeting_link = $foundLink;
                 $row->save();
                 $updated++;
+                if ($matchedSource && isset($bySource[$matchedSource])) {
+                    $bySource[$matchedSource]++;
+                }
             }
         }
 
+        $sourceDetails = [];
+        if ($bySource['svtx'] > 0) {
+            $sourceDetails[] = "SVTX: {$bySource['svtx']}";
+        }
+        if ($bySource['email'] > 0) {
+            $sourceDetails[] = "Email: {$bySource['email']}";
+        }
+        if ($bySource['lcms'] > 0) {
+            $sourceDetails[] = "LCMS: {$bySource['lcms']}";
+        }
+        $detailSuffix = ! empty($sourceDetails) ? ' ('.implode(', ', $sourceDetails).')' : '';
+
         return [
             'ok' => true,
-            'summary' => "Ngày {$displayDate}: đã cập nhật link Meet cho {$updated}/{$checked} lớp.",
-            'meta' => ['date' => $displayDate, 'checked' => $checked, 'updated' => $updated],
+            'summary' => "Ngày {$displayDate}: đã cập nhật link Meet cho {$updated}/{$checked} lớp{$detailSuffix}.",
+            'meta' => ['date' => $displayDate, 'checked' => $checked, 'updated' => $updated, 'sources' => $bySource],
         ];
     }
 
