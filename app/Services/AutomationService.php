@@ -362,7 +362,16 @@ class AutomationService
         $schedules = DailySchedule::query()
             ->where('date', $displayDate)
             ->where(function ($q) {
-                $q->whereNull('meeting_link')->orWhereRaw("TRIM(meeting_link) = ''");
+                $q->where(function ($q2) {
+                    $q2->whereNull('meeting_link')->orWhereRaw("TRIM(meeting_link) = ''");
+                })->where(function ($q3) {
+                    $q3->whereNull('note')
+                        ->orWhereRaw("TRIM(note) = ''")
+                        ->orWhere(function ($q4) {
+                            $q4->where('note', 'not like', '%meet.google.com%')
+                                ->where('note', 'not like', '%http%');
+                        });
+                });
             })
             ->get()
             ->filter(function (DailySchedule $row) use ($moduleFilter) {
@@ -460,6 +469,12 @@ class AutomationService
 
             if ($foundLink) {
                 $row->meeting_link = $foundLink;
+                $existingNote = trim((string) ($row->note ?? ''));
+                if ($existingNote === '') {
+                    $row->note = $foundLink;
+                } elseif (! str_contains($existingNote, $foundLink)) {
+                    $row->note = $existingNote.' '.$foundLink;
+                }
                 $row->save();
                 $updated++;
                 if ($matchedSource && isset($bySource[$matchedSource])) {

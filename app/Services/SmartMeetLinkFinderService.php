@@ -228,15 +228,29 @@ class SmartMeetLinkFinderService
                 ];
             }
 
-            $client->post($loginUrl, [
+            $resLogin = $client->post($loginUrl, [
                 'form_params' => [
                     'username' => $lcmsUser,
                     'password' => $lcmsPass,
                     'logintoken' => $mToken[1],
                 ],
+                'allow_redirects' => ['track_redirects' => true],
                 'timeout' => 15,
                 'http_errors' => false,
             ]);
+
+            $loginHistory = $resLogin->getHeader('X-Guzzle-Redirect-History');
+            $afterLoginUrl = empty($loginHistory) ? $loginUrl : (string) end($loginHistory);
+            $afterLoginBody = (string) $resLogin->getBody();
+            if (str_contains($afterLoginUrl, '/login/index.php') && str_contains($afterLoginBody, 'loginerrors')) {
+                return [
+                    'link' => null,
+                    'score' => 0,
+                    'matched_label' => null,
+                    'error' => 'Đăng nhập LCMS (Moodle) thất bại. Vui lòng kiểm tra lại tài khoản/mật khẩu trong Tham số hệ thống.',
+                    'status' => 401,
+                ];
+            }
 
             $checkedCourseUrls = [];
             $allCandidates = [];
@@ -576,6 +590,32 @@ class SmartMeetLinkFinderService
         }
 
         $candidates = $this->extractMeetCandidatesFromHtml($html, $context, $order * 10, $resourceLabel);
+
+        // Với mod/url chưa có &redirect=1: thử gọi kèm &redirect=1 để Moodle trả thẳng 302 Location: meet.google.com/...
+        if (empty($candidates) && $resourceType === 'url' && ! str_contains($resourceUrl, 'redirect=1')) {
+            $redirectProbeUrl = $resourceUrl.(str_contains($resourceUrl, '?') ? '&' : '?').'redirect=1';
+            try {
+                $probeRes = $client->get($redirectProbeUrl, [
+                    'allow_redirects' => false,
+                    'timeout' => 8,
+                    'http_errors' => false,
+                ]);
+                if ($probeRes->getStatusCode() >= 300 && $probeRes->getStatusCode() < 400) {
+                    $loc = trim((string) $probeRes->getHeaderLine('Location'));
+                    $meetFromLoc = $this->extractMeetUrlFromAnyString($loc);
+                    if ($meetFromLoc !== null) {
+                        $candidates[] = [
+                            'url' => $meetFromLoc,
+                            'label' => $resourceLabel,
+                            'score' => $this->scoreCandidate($resourceLabel, '', $context, true),
+                            'order' => $order * 10 + 1,
+                        ];
+                    }
+                }
+            } catch (\Throwable) {
+                // Bỏ qua nếu probe thất bại
+            }
+        }
 
         // Nếu là mod/url không redirect trực tiếp nhưng có nút/link "Click ... to open resource" dẫn tới link redirect khác
         if (empty($candidates) && $resourceType === 'forum' && str_contains($resourceUrl, 'mod/forum/view.php')) {
@@ -1109,7 +1149,14 @@ class SmartMeetLinkFinderService
     ): bool {
         $courseText = preg_replace('/[\s\-]/', '', $this->normalizeText(strip_tags($htmlCourse))) ?? '';
 
-        $classMatched = $class === '' || str_contains($courseText, preg_replace('/[\s\-]/', '', $this->normalizeText($class)) ?? '');
+        $classMatched = $class === '';
+        if (! $classMatched) {
+            $classNorm = $this->normalizeText($class);
+            $classCompact = preg_replace('/[\s\-]/', '', $classNorm) ?? '';
+            $classPrimaryToken = preg_replace('/[\s\-]/', '', explode(' ', $classNorm)[0] ?? '') ?? '';
+            $classMatched = ($classCompact !== '' && str_contains($courseText, $classCompact))
+                || (strlen($classPrimaryToken) >= 4 && str_contains($courseText, $classPrimaryToken));
+        }
         $homeroomMatched = $isHomeroom && $homeroomCode !== ''
             && str_contains($courseText, preg_replace('/[\s\-]/', '', $this->normalizeText($homeroomCode)) ?? '');
 

@@ -772,11 +772,10 @@
                                                 :placeholder="isCurrentItemHomeroom ? 'Dán link Google Meet hoặc ghi chú...' : (persistLocalNoteEnabled && module === 'online' ? 'Dán link eLearning (LCMS) hoặc ghi chú...' : 'Ghi chú thêm...')"
                                                 @input.debounce.400ms="persistLocalNoteDraft()"
                                             >
-                                            <div x-data="{ showDropdown: false }" class="absolute inset-y-0 right-0 flex items-center pr-2" x-show="module === 'online' || module === 'homeroom'">
+                                            <div x-data="{ showDropdown: false }" @click.outside="showDropdown = false" class="absolute inset-y-0 right-0 flex items-center pr-2" x-show="module === 'online' || module === 'homeroom'">
                                                 <button type="button" 
                                                     title="Quét tìm Link Google Meet"
                                                     @click="showDropdown = !showDropdown"
-                                                    @click.away="showDropdown = false"
                                                     class="p-1 rounded-md text-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50 flex items-center justify-center"
                                                     :disabled="isFetchingMeetLink">
                                                     <svg x-show="isFetchingMeetLink" class="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
