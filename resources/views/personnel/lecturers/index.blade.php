@@ -25,9 +25,9 @@
     ]"
     :form-fields="[
         ['key' => 'avatar_url', 'label' => 'Hình đại diện', 'type' => 'avatar'],
-        ['key' => 'id', 'label' => 'Mã GV', 'required' => true, 'readonlyOnEdit' => true, 'icon' => 'id-card', 'iconTone' => 'blue'],
+        ['key' => 'id', 'label' => 'Mã GV', 'required' => true, 'icon' => 'id-card', 'iconTone' => 'blue'],
         ['key' => 'name', 'label' => 'Họ và tên', 'required' => true, 'icon' => 'user', 'iconTone' => 'blue'],
-        ['key' => 'department', 'label' => 'Đơn vị', 'type' => 'select', 'options' => array_merge([['value' => '', 'label' => 'Không có']], $departmentOptions), 'icon' => 'landmark', 'iconTone' => 'blue'],
+        ['key' => 'department', 'label' => 'Đơn vị', 'type' => 'select', 'searchable' => true, 'options' => array_merge([['value' => '', 'label' => 'Không có']], $departmentOptions), 'icon' => 'landmark', 'iconTone' => 'blue'],
         ['key' => 'position', 'label' => 'Chức vụ', 'type' => 'select', 'options' => array_merge([['value' => '', 'label' => 'Không có']], $positionOptions), 'icon' => 'briefcase', 'iconTone' => 'blue'],
         ['key' => 'email', 'label' => 'Email', 'type' => 'email', 'icon' => 'mail', 'iconTone' => 'blue'],
         ['key' => 'birth_date', 'label' => 'Ngày sinh', 'type' => 'date', 'icon' => 'calendar', 'iconTone' => 'orange'],

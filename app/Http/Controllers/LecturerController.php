@@ -13,6 +13,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -91,7 +93,9 @@ class LecturerController extends Controller
 
     public function update(Request $request, Lecturer $lecturer): JsonResponse|RedirectResponse
     {
+        $oldId = (string) $lecturer->id;
         $data = $request->validate([
+            'id' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('lecturers', 'id')->ignore($oldId, 'id')],
             'name' => 'required|string|max:255',
             'department' => 'nullable|string|max:255',
             'position' => 'nullable|string|max:100',
@@ -103,7 +107,8 @@ class LecturerController extends Controller
             'avatar_url' => 'nullable|string',
         ]);
 
-        $lecturer->update([
+        $newId = isset($data['id']) && trim((string) $data['id']) !== '' ? trim((string) $data['id']) : $oldId;
+        $attrs = [
             'name' => $data['name'],
             'department' => $this->resolveDepartment($data['department'] ?? ''),
             'position' => $this->resolvePosition($data['position'] ?? ''),
@@ -113,12 +118,22 @@ class LecturerController extends Controller
             'email' => $data['email'] ?? '',
             'note' => $data['note'] ?? '',
             'avatar_url' => $data['avatar_url'] ?? '',
-        ]);
+        ];
+
+        if ($newId !== $oldId) {
+            DB::table('lecturers')
+                ->where('id', $oldId)
+                ->update(array_merge(['id' => $newId, 'updated_at' => now()], $attrs));
+            $lecturer = Lecturer::query()->findOrFail($newId);
+        } else {
+            $lecturer->update($attrs);
+            $lecturer = $lecturer->fresh();
+        }
 
         if ($request->wantsJson()) {
             return response()->json([
                 'message' => 'Đã cập nhật giảng viên.',
-                'item' => $this->hydrateItem($lecturer->fresh()),
+                'item' => $this->hydrateItem($lecturer),
             ]);
         }
 

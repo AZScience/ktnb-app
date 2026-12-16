@@ -127,7 +127,65 @@
         </template>
 
         <template x-if="!fieldReadOnly('{{ $key }}')">
-            @if ($type === 'select')
+            @if ($type === 'select' && !empty($field['searchable']))
+                <div class="relative"
+                     x-data="{
+                        open: false,
+                        query: '',
+                        options: @js($field['options'] ?? []),
+                        normalizeText(str) {
+                            return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+                        },
+                        get selectedLabel() {
+                            const cur = String(form['{{ $key }}'] ?? '');
+                            const found = this.options.find((o) => String(o.value) === cur);
+                            return found ? found.label : (cur || '---');
+                        },
+                        get filteredOptions() {
+                            const q = this.normalizeText(this.query.trim());
+                            if (!q) return this.options;
+                            return this.options.filter((o) => this.normalizeText(o.label).includes(q) || this.normalizeText(o.value).includes(q));
+                        },
+                        selectOption(opt) {
+                            form['{{ $key }}'] = opt.value;
+                            this.open = false;
+                            this.query = '';
+                        },
+                     }"
+                     @click.outside="open = false">
+                    <button type="button"
+                            @click="open = !open; if (open) $nextTick(() => $refs.searchInput?.focus())"
+                            class="nttu-form-control flex w-full items-center justify-between gap-2 text-left bg-white">
+                        <span class="truncate" :class="!form['{{ $key }}'] ? 'text-gray-400' : 'text-gray-900'" x-text="selectedLabel"></span>
+                        <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div x-show="open" x-cloak
+                         class="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                        <div class="border-b border-slate-100 p-2 bg-slate-50/70">
+                            <input type="text"
+                                   x-ref="searchInput"
+                                   x-model="query"
+                                   @keydown.escape.stop="open = false"
+                                   placeholder="Nhập để tìm kiếm..."
+                                   class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[var(--nttu-primary)] focus:outline-none">
+                        </div>
+                        <div class="max-h-52 overflow-y-auto py-1">
+                            <template x-if="filteredOptions.length === 0">
+                                <div class="px-3 py-2 text-xs text-gray-400">Không tìm thấy kết quả phù hợp.</div>
+                            </template>
+                            <template x-for="opt in filteredOptions" :key="'opt-{{ $key }}-' + opt.value">
+                                <button type="button"
+                                        @click="selectOption(opt)"
+                                        class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-blue-50 transition"
+                                        :class="String(form['{{ $key }}'] ?? '') === String(opt.value) ? 'bg-blue-50 font-semibold text-blue-700' : 'text-gray-700'">
+                                    <span class="truncate" x-text="opt.label"></span>
+                                    <span x-show="String(form['{{ $key }}'] ?? '') === String(opt.value)" class="text-blue-600 ml-2">✓</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            @elseif ($type === 'select')
                 <select class="nttu-form-control"
                         x-model="form['{{ $key }}']"
                         @if (!empty($field['required'])) required @endif>

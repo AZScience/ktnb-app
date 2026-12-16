@@ -12,7 +12,7 @@
         @csrf @if($item) @method('PUT') @endif
         <div class="grid grid-cols-2 gap-4">
             <div><x-form-label>Mã giảng viên</x-form-label>
-                <input name="id" value="{{ old('id', $item?->id) }}" class="nttu-form-control" required {{ $item ? 'readonly' : '' }}></div>
+                <input name="id" value="{{ old('id', $item?->id) }}" class="nttu-form-control" required></div>
             <div><x-form-label>Họ và tên</x-form-label>
                 <input name="name" value="{{ old('name', $item?->name) }}" class="nttu-form-control" required></div>
         </div>
