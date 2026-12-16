@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\TrackUserVisit;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Services\ActivityLogService;
 use App\Services\SettingsSecurityService;
@@ -10,6 +11,7 @@ use App\Services\SystemParameterService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
@@ -40,6 +42,10 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
         if ($user) {
+            $user->timestamps = false;
+            $user->forceFill(['last_seen_at' => now()])->saveQuietly();
+            $user->timestamps = true;
+
             app(ActivityLogService::class)->logDeferred(
                 'LOGIN',
                 'Auth',
@@ -61,6 +67,14 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        if ($user) {
+            $user->timestamps = false;
+            $user->forceFill(['last_seen_at' => null])->saveQuietly();
+            $user->timestamps = true;
+            Cache::forget(TrackUserVisit::CACHE_KEY);
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

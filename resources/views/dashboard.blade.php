@@ -490,14 +490,80 @@
             />
 
             {{-- UserEngagement (Thống kê truy cập) --}}
-            <div class="nttu-card overflow-hidden">
+            <div
+                class="nttu-card"
+                style="overflow: visible;"
+                x-data="{ hoverOnline: false, onlineModal: false }"
+                @keydown.escape.window="onlineModal = false"
+            >
                 <div class="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
                     <svg class="h-4 w-4 text-cyan-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                     <span class="font-semibold text-sm text-gray-800">Thống kê truy cập</span>
                 </div>
                 <div class="p-4 grid grid-cols-2 gap-3">
+                    <div
+                        class="relative"
+                        @mouseenter="hoverOnline = true"
+                        @mouseleave="hoverOnline = false"
+                    >
+                        <button
+                            type="button"
+                            @click="hoverOnline = false; onlineModal = true"
+                            class="w-full rounded-lg bg-gray-50 hover:bg-green-50/70 transition p-4 text-center cursor-pointer ring-1 ring-transparent hover:ring-green-200 focus:outline-none"
+                        >
+                            <p class="text-2xl font-bold text-green-600">{{ $visitStats['online'] }}</p>
+                            <p class="text-xs text-gray-500 mt-1 flex items-center justify-center gap-1.5">
+                                <span class="relative flex h-2 w-2">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                                </span>
+                                <span class="i18n-auto">Đang online</span>
+                            </p>
+                        </button>
+
+                        {{-- Tooltip khi di chuột vào ô Đang online --}}
+                        <div
+                            x-show="hoverOnline && !onlineModal"
+                            x-cloak
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 translate-y-1"
+                            x-transition:enter-end="opacity-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 translate-y-1"
+                            class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 rounded-lg bg-gray-900/95 text-white shadow-xl p-2.5 z-40 text-left"
+                        >
+                            <p class="text-[11px] font-semibold text-green-400 mb-1.5">
+                                Đang online ({{ $onlineUsers->count() }})
+                            </p>
+                            <div class="space-y-1">
+                                @forelse($onlineUsers->take(6) as $onlineUser)
+                                    @php
+                                        $minutesAgo = $onlineUser->last_seen_at
+                                            ? max(0, (int) $onlineUser->last_seen_at->diffInMinutes(now()))
+                                            : 0;
+                                        $timeLabel = $minutesAgo <= 0 ? 'Vừa xong' : ($minutesAgo.'p');
+                                    @endphp
+                                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                                        <span class="truncate">
+                                            {{ $onlineUser->name }}@if(auth()->id() === $onlineUser->id) <span class="text-green-300">(Bạn)</span>@endif
+                                        </span>
+                                        <span class="text-gray-400 shrink-0">{{ $timeLabel }}</span>
+                                    </div>
+                                @empty
+                                    <p class="text-[11px] text-gray-300">Chưa có người dùng nào online.</p>
+                                @endforelse
+                                @if($onlineUsers->count() > 6)
+                                    <p class="text-[10px] text-gray-400 pt-0.5">+{{ $onlineUsers->count() - 6 }} người khác · Bấm để xem tất cả</p>
+                                @elseif($onlineUsers->isNotEmpty())
+                                    <p class="text-[10px] text-gray-400 pt-1 border-t border-gray-700/80">Bấm để xem chi tiết</p>
+                                @endif
+                            </div>
+                            <span class="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900/95"></span>
+                        </div>
+                    </div>
+
                     @foreach([
-                        ['Đang online', $visitStats['online'], 'text-green-600'],
                         ['Hôm nay', $visitStats['today'], 'text-blue-600'],
                         ['Tuần này', $visitStats['weekly'], 'text-purple-600'],
                         ['Tháng này', $visitStats['monthly'], 'text-orange-600'],
@@ -508,6 +574,81 @@
                         </div>
                     @endforeach
                 </div>
+
+                {{-- Popup danh sách người dùng đang online khi bấm vào ô --}}
+                <template x-teleport="body">
+                    <div
+                        x-show="onlineModal"
+                        x-cloak
+                        class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                        @click.self="onlineModal = false"
+                    >
+                        <div
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 scale-95"
+                            x-transition:enter-end="opacity-100 scale-100"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 scale-100"
+                            x-transition:leave-end="opacity-0 scale-95"
+                            class="w-full max-w-md rounded-xl bg-white shadow-2xl border border-gray-100 overflow-hidden"
+                        >
+                            <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-green-500"></span>
+                                    <h3 class="text-sm font-semibold text-gray-800">
+                                        Người dùng đang online ({{ $onlineUsers->count() }})
+                                    </h3>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="onlineModal = false"
+                                    class="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                                    aria-label="Đóng"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                </button>
+                            </div>
+                            <div class="p-3 space-y-1.5 max-h-80 overflow-y-auto">
+                                @forelse($onlineUsers as $onlineUser)
+                                    @php
+                                        $minutesAgo = $onlineUser->last_seen_at
+                                            ? max(0, (int) $onlineUser->last_seen_at->diffInMinutes(now()))
+                                            : 0;
+                                        $timeLabel = $minutesAgo <= 0 ? 'Vừa xong' : ($minutesAgo.' phút trước');
+                                        $isCurrentUser = auth()->id() === $onlineUser->id;
+                                    @endphp
+                                    <div class="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <span class="h-2 w-2 rounded-full bg-green-500 shrink-0"></span>
+                                            <div class="min-w-0">
+                                                <p class="font-medium text-gray-800 truncate">
+                                                    {{ $onlineUser->name }}
+                                                    @if($isCurrentUser)
+                                                        <span class="text-[10px] font-normal text-green-600">(Bạn)</span>
+                                                    @endif
+                                                </p>
+                                                <p class="text-[11px] text-gray-400 truncate">{{ $onlineUser->email }}</p>
+                                            </div>
+                                        </div>
+                                        <span class="text-[11px] text-gray-400 shrink-0">{{ $timeLabel }}</span>
+                                    </div>
+                                @empty
+                                    <p class="text-xs text-gray-400 text-center py-6">Không có người dùng nào đang online.</p>
+                                @endforelse
+                            </div>
+                            <div class="px-4 py-2.5 border-t border-gray-100 bg-gray-50/70 flex items-center justify-between text-[11px] text-gray-400">
+                                <span>Hoạt động trong 5 phút gần nhất</span>
+                                <button
+                                    type="button"
+                                    @click="onlineModal = false"
+                                    class="px-3 py-1 rounded-md bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 font-medium"
+                                >
+                                    Đóng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
             </div>
 
             {{-- RecentActivity --}}

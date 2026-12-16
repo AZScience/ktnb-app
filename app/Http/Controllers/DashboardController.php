@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\TrackUserVisit;
 use App\Models\ActivityLog;
 use App\Models\Announcement;
 use App\Models\AssetReception;
@@ -10,6 +11,7 @@ use App\Models\DailySchedule;
 use App\Models\Employee;
 use App\Models\Message;
 use App\Models\Petition;
+use App\Models\SiteVisit;
 use App\Models\StudentViolation;
 use App\Models\SystemParameter;
 use App\Models\User;
@@ -37,8 +39,6 @@ class DashboardController extends Controller
 
     public function index(Request $request): View
     {
-        $request->user()?->forceFill(['last_seen_at' => now()])->saveQuietly();
-
         $today = now()->format('d/m/Y');
         $todayMd = now()->format('m-d');
 
@@ -86,14 +86,28 @@ class DashboardController extends Controller
 
         $recentLogs = ActivityLog::orderByDesc('logged_at')->limit(10)->get();
 
-        $visitStats = Cache::remember('dashboard:visit_stats', 60, fn () => [
-            'online' => User::whereNotNull('last_seen_at')
-                ->where('last_seen_at', '>=', now()->subMinutes(5))
-                ->count(),
-            'today' => ActivityLog::whereDate('logged_at', today())->count(),
-            'weekly' => ActivityLog::whereBetween('logged_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
-            'monthly' => ActivityLog::whereBetween('logged_at', [now()->startOfMonth(), now()->endOfMonth()])->count(),
-        ]);
+        $visitCounts = Cache::remember(TrackUserVisit::CACHE_KEY, 60, function (): array {
+            try {
+                return [
+                    'today' => SiteVisit::whereBetween('visited_at', [now()->startOfDay(), now()->endOfDay()])->count(),
+                    'weekly' => SiteVisit::whereBetween('visited_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
+                    'monthly' => SiteVisit::whereBetween('visited_at', [now()->startOfMonth(), now()->endOfMonth()])->count(),
+                ];
+            } catch (\Throwable) {
+                return ['today' => 0, 'weekly' => 0, 'monthly' => 0];
+            }
+        });
+
+        $onlineUsers = User::query()
+            ->whereNotNull('last_seen_at')
+            ->where('last_seen_at', '>=', now()->subMinutes(5))
+            ->orderByDesc('last_seen_at')
+            ->get(['id', 'name', 'email', 'last_seen_at']);
+
+        $visitStats = [
+            'online' => $onlineUsers->count(),
+            ...$visitCounts,
+        ];
 
         $incidentByLecturer = $todayIncidents->groupBy(fn ($item) => $item->lecturer ?: 'Chưa rõ')->map->count()->sortDesc()->take(5);
         $incidentByClass = $todayIncidents->groupBy(fn ($item) => $item->class ?: 'Chưa rõ')->map->count()->sortDesc()->take(5);
@@ -120,6 +134,7 @@ class DashboardController extends Controller
             'announcements' => $announcements,
             'recentLogs' => $recentLogs,
             'visitStats' => $visitStats,
+            'onlineUsers' => $onlineUsers,
             'todayIncidents' => $todayIncidents,
             'incidentByLecturer' => $incidentByLecturer,
             'incidentByClass' => $incidentByClass,
