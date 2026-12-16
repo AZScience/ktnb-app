@@ -85,6 +85,7 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::get('personnel/employees-list', [EmployeeController::class, 'list'])->name('employees.list');
     Route::post('personnel/employees-import-preview', [EmployeeController::class, 'importPreview'])->name('employees.import-preview');
     Route::post('personnel/employees-import', [EmployeeController::class, 'import'])->name('employees.import');
+    Route::post('personnel/employees/{employee}/reset-password', [EmployeeController::class, 'resetPassword'])->name('employees.reset-password');
     Route::resource('personnel/employees', EmployeeController::class)->names('employees');
     Route::get('personnel/departments-export', [DepartmentController::class, 'export'])->name('departments.export');
     Route::post('personnel/departments-import-preview', [DepartmentController::class, 'importPreview'])->name('departments.import-preview');

@@ -28,7 +28,7 @@
     ]"
     :form-fields="[
         ['key' => 'avatar_url', 'label' => 'Hình đại diện', 'type' => 'avatar'],
-        ['key' => 'employee_id', 'label' => 'Mã số', 'required' => true, 'readonlyOnEdit' => true, 'icon' => 'id-card', 'iconTone' => 'blue'],
+        ['key' => 'employee_id', 'label' => 'Mã số', 'required' => true, 'icon' => 'id-card', 'iconTone' => 'blue'],
         ['key' => 'name', 'label' => 'Họ và tên', 'required' => true, 'icon' => 'user', 'iconTone' => 'blue'],
         ['key' => 'nickname', 'label' => 'Biệt danh', 'icon' => 'sparkles', 'iconTone' => 'blue'],
         ['key' => 'position', 'label' => 'Chức vụ', 'type' => 'select', 'options' => array_merge([['value' => '', 'label' => 'Không có']], $positionOptions), 'icon' => 'briefcase', 'iconTone' => 'blue'],

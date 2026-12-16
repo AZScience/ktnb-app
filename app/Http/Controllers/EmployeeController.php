@@ -6,14 +6,17 @@ use App\Jobs\ProcessCatalogImportJob;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Models\Role;
+use App\Models\User;
 use App\Services\AuthLoginService;
 use App\Services\CatalogExcelService;
 use App\Services\CatalogTableQueryService;
 use App\Services\ImportProgressService;
+use App\Services\PermissionService;
 use App\Services\ReportExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -103,9 +106,11 @@ class EmployeeController extends Controller
         $this->assertVisibleInCatalog($employee);
 
         $data = $this->validatedData($request, $employee);
+        $oldEmail = strtolower(trim((string) $employee->email));
+        $newEmail = strtolower(trim((string) $data['email']));
 
         $employee->update([
-            'employee_id' => $data['employee_id'],
+            'employee_id' => trim((string) $data['employee_id']),
             'name' => $data['name'],
             'nickname' => $data['nickname'] ?? '',
             'position' => $this->resolvePosition($data['position'] ?? ''),
@@ -113,10 +118,27 @@ class EmployeeController extends Controller
             'address' => $data['address'] ?? '',
             'phone' => $data['phone'] ?? '',
             'role_id' => $data['role_id'] ?: null,
-            'email' => strtolower(trim($data['email'])),
+            'email' => $newEmail,
             'note' => $data['note'] ?? '',
             'avatar_url' => $data['avatar_url'] ?? '',
         ]);
+
+        // Đồng bộ tên & email tài khoản User liên kết nếu có thay đổi
+        if ($employee->user_id && ! $this->authLogin->isSuperAdminEmail($oldEmail)) {
+            $linkedUser = User::find($employee->user_id);
+            if ($linkedUser) {
+                $updates = ['name' => $employee->name];
+                if ($newEmail !== '' && $newEmail !== strtolower((string) $linkedUser->email)) {
+                    $emailTaken = User::whereRaw('LOWER(TRIM(email)) = ?', [$newEmail])
+                        ->where('id', '!=', $linkedUser->id)
+                        ->exists();
+                    if (! $emailTaken) {
+                        $updates['email'] = $newEmail;
+                    }
+                }
+                $linkedUser->forceFill($updates)->save();
+            }
+        }
 
         $this->syncLoginAccount($employee->fresh());
 
@@ -128,6 +150,70 @@ class EmployeeController extends Controller
         }
 
         return redirect()->route('employees.index')->with('success', 'Đã cập nhật nhân viên.');
+    }
+
+    public function resetPassword(Request $request, Employee $employee): JsonResponse|RedirectResponse
+    {
+        if (! app(PermissionService::class)->isSuperAdmin()) {
+            abort(403, 'Chỉ Admin tối cao mới có quyền đặt lại mật khẩu mặc định của nhân viên.');
+        }
+
+        $this->assertVisibleInCatalog($employee);
+
+        $defaultPassword = trim((string) $employee->employee_id);
+        if ($defaultPassword === '') {
+            $msg = 'Nhân viên chưa có mã số nên không thể đặt mật khẩu mặc định.';
+
+            return $request->wantsJson()
+                ? response()->json(['message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $email = strtolower(trim((string) $employee->email));
+        if ($email === '') {
+            $msg = 'Nhân viên chưa có email đăng nhập.';
+
+            return $request->wantsJson()
+                ? response()->json(['message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $user = $employee->user_id ? User::find($employee->user_id) : null;
+        if (! $user) {
+            $user = $this->authLogin->findUserByEmail($email);
+        }
+        if (! $user) {
+            $user = $this->authLogin->provisionUserFromEmployee($employee, true);
+        }
+
+        $user->forceFill([
+            'name' => $employee->name,
+            'password' => $defaultPassword,
+            'must_change_password' => true,
+            'password_changed_at' => null,
+        ])->save();
+
+        if ($employee->user_id !== $user->id) {
+            $employee->update(['user_id' => $user->id]);
+        }
+
+        // Hủy các phiên đăng nhập cũ của nhân viên để đảm bảo bảo mật
+        try {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        } catch (\Throwable) {
+            // Bỏ qua nếu không dùng database session
+        }
+
+        $msg = "Đã đặt lại mật khẩu mặc định cho {$employee->name} thành mã nhân viên ({$defaultPassword}).";
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => $msg,
+                'default_password' => $defaultPassword,
+            ]);
+        }
+
+        return redirect()->route('employees.index')->with('success', $msg);
     }
 
     public function destroy(Request $request, Employee $employee): JsonResponse|RedirectResponse

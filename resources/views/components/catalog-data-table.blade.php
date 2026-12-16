@@ -440,6 +440,30 @@
                                     <svg class="h-4 w-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                     <span x-text="editActionLabelText()"></span>
                                 </button>
+                                @if (($storageKey ?? '') === 'employees' && app(\App\Services\PermissionService::class)->isSuperAdmin())
+                                <button type="button"
+                                        class="flex w-full items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50"
+                                        @click="
+                                            rowMenuOpen = null;
+                                            const empCode = item.employee_id || '';
+                                            if (!confirm(`Đặt lại mật khẩu mặc định cho ${item.name} thành mã nhân viên (${empCode})?`)) return;
+                                            fetch(`{{ route('employees.reset-password', ['employee' => '__ID__']) }}`.replace('__ID__', encodeURIComponent(item.id)), {
+                                                method: 'POST',
+                                                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' }
+                                            }).then(async (r) => {
+                                                const d = await r.json().catch(() => ({}));
+                                                if (!r.ok) throw new Error(d.message || 'Không thể đặt lại mật khẩu.');
+                                                if (typeof showToast === 'function') showToast(d.message, 'success');
+                                                else alert(d.message);
+                                            }).catch((err) => {
+                                                if (typeof showToast === 'function') showToast(err.message, 'error');
+                                                else alert(err.message);
+                                            });
+                                        ">
+                                    <svg class="h-4 w-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                                    <span>Đặt lại MK mặc định</span>
+                                </button>
+                                @endif
                                 <button type="button" x-show="dialogModeAllowed('copy')" class="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" @click="openDialog('copy', item)">
                                     <svg class="h-4 w-4 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                     <span x-text="text('Sao chép')"></span>
@@ -598,7 +622,43 @@
                 @endif
 
             </div>
-            <div class="flex justify-end gap-2 border-t px-6 py-4" x-show="dialogMode !== 'view' || '{{ $formMode }}' === 'incident-record'">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t px-6 py-4" x-show="dialogMode !== 'view' || '{{ $formMode }}' === 'incident-record'">
+                <div>
+                    @if (($storageKey ?? '') === 'employees' && app(\App\Services\PermissionService::class)->isSuperAdmin())
+                    <button type="button"
+                            x-data="{ resettingPw: false }"
+                            x-show="dialogMode === 'edit' && selectedItem?.id"
+                            x-cloak
+                            :disabled="resettingPw"
+                            @click="
+                                const curCode = (form.employee_id || '').trim();
+                                const savedCode = (selectedItem?.employee_id || '').trim();
+                                if (curCode && savedCode && curCode !== savedCode) {
+                                    alert('Bạn vừa thay đổi Mã số nhân viên. Vui lòng bấm Lưu trước rồi mới Đặt lại mật khẩu mặc định theo mã mới.');
+                                    return;
+                                }
+                                if (!confirm(`Đặt lại mật khẩu mặc định của ${selectedItem?.name || 'nhân viên này'} thành mã nhân viên (${savedCode})?`)) return;
+                                resettingPw = true;
+                                fetch(`{{ route('employees.reset-password', ['employee' => '__ID__']) }}`.replace('__ID__', encodeURIComponent(selectedItem.id)), {
+                                    method: 'POST',
+                                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' }
+                                }).then(async (r) => {
+                                    const d = await r.json().catch(() => ({}));
+                                    if (!r.ok) throw new Error(d.message || 'Không thể đặt lại mật khẩu.');
+                                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                                    else alert(d.message);
+                                }).catch((err) => {
+                                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                                    else alert(err.message);
+                                }).finally(() => { resettingPw = false; });
+                            "
+                            class="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                        <svg class="h-4 w-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                        <span x-text="resettingPw ? 'Đang đặt lại...' : 'Đặt lại mật khẩu mặc định'"></span>
+                    </button>
+                    @endif
+                </div>
+                <div class="flex items-center gap-2">
                 <button type="button" x-show="dialogMode !== 'view'" class="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm" :disabled="!isChanged" @click="undoForm()">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
                     <span x-text="text('Hoàn tác')"></span>
@@ -639,6 +699,7 @@
                     </template>
                 </div>
                 @endif
+                </div>
             </div>
             @endif
         </div>
