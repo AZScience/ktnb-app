@@ -641,32 +641,35 @@ BLADE;
     public function fetchMeetLink(Request $request)
     {
         $module = $request->input('module');
-        $source = $request->input('source', 'email'); // 'email' or 'lcms'
-        
-        $room = trim((string)$request->input('room'));
-        $class = trim((string)$request->input('class'));
-        $lecturer = trim((string)$request->input('lecturer'));
+        $source = $request->input('source', 'email'); // 'email', 'lcms', 'svtx', or 'both'
+
+        $room = trim((string) $request->input('room'));
+        $class = trim((string) $request->input('class'));
+        $lecturer = trim((string) $request->input('lecturer'));
         $period = $request->input('period');
-        $subject = trim((string)$request->input('subject'));
-        $content = trim((string)$request->input('content'));
+        $subject = trim((string) $request->input('subject'));
+        $content = trim((string) $request->input('content'));
+        $department = trim((string) $request->input('department'));
         $isHomeroom = $module === 'homeroom'
             || $request->boolean('is_homeroom')
             || (bool) preg_match('/\bSHCN[A-Z0-9_-]*\b/i', "$room $subject $content");
 
-        $bestLink = null;
-        $bestScore = 0;
-        $newestTime = 0;
+        $context = [
+            'module' => $module,
+            'date' => (string) $request->input('date', ''),
+            'room' => $room,
+            'class' => $class,
+            'lecturer' => $lecturer,
+            'period' => $period,
+            'subject' => $subject,
+            'content' => $content,
+            'department' => $department,
+            'is_homeroom' => $isHomeroom,
+        ];
 
         // --- NGUỒN 3: TÌM TRONG CỔNG LMS ĐÀO TẠO TỪ XA (SVTX) ---
         if ($source === 'svtx') {
-            $svtxResult = app(SvtxLmsService::class)->findMeetLink([
-                'date' => (string) $request->input('date', ''),
-                'room' => $room,
-                'class' => $class,
-                'lecturer' => $lecturer,
-                'period' => $period,
-                'subject' => $subject,
-            ]);
+            $svtxResult = app(SvtxLmsService::class)->findMeetLink($context);
 
             if (! empty($svtxResult['link'])) {
                 return response()->json([
@@ -681,276 +684,51 @@ BLADE;
             ], 404);
         }
 
-        // --- NGUỒN 1: TÌM TRONG EMAIL (Google Apps Script) ---
+        /** @var \App\Services\SmartMeetLinkFinderService $finder */
+        $finder = app(\App\Services\SmartMeetLinkFinderService::class);
+
+        $bestLink = null;
+        $bestScore = 0;
+        $matchedLabel = null;
+
+        // --- NGUỒN 1: TÌM TRONG EMAIL (GAS + bóc HTML nút/nhãn + fallback IMAP HTML) ---
         if ($source === 'email' || $source === 'both') {
-            $gasUrl = \App\Models\SystemParameter::where('key', 'gasEmailUrl')->value('value')
-                ?: 'https://script.google.com/macros/s/AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM/exec';
-            try {
-                $ch = curl_init($gasUrl);
-                curl_setopt_array($ch, [
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_POST           => true,
-                    CURLOPT_POSTFIELDS     => json_encode([
-                        'room'     => $room,
-                        'class'    => $class,
-                        'lecturer' => $lecturer,
-                        'period'   => $period,
-                        'subject'  => $subject,
-                    ]),
-                    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-                    CURLOPT_FOLLOWLOCATION => true,
-                    CURLOPT_TIMEOUT        => 40, // Increase to 40 seconds
-                    CURLOPT_SSL_VERIFYPEER => false,
-                ]);
-                $response = curl_exec($ch);
-                curl_close($ch);
-                if ($response) {
-                    $gasData = json_decode($response, true);
-                    if (!empty($gasData['link'])) {
-                        $bestLink  = $gasData['link'];
-                        $bestScore = 1;
-                    } elseif (!empty($gasData['error']) && $source === 'email') {
-                        return response()->json(['error' => $gasData['error']], 404);
-                    }
-                }
-            } catch (\Exception $e) {
-                if ($source === 'email') {
-                    return response()->json(['error' => 'Không thể kết nối đến dịch vụ email.'], 500);
-                }
+            $emailRes = $finder->findFromEmail($context);
+            if (! empty($emailRes['link'])) {
+                $bestLink = $emailRes['link'];
+                $bestScore = (int) ($emailRes['score'] ?? 1);
+                $matchedLabel = $emailRes['matched_label'] ?? null;
+            } elseif ($source === 'email') {
+                return response()->json([
+                    'error' => $emailRes['error'] ?: 'Không tìm thấy Link Google Meet nào từ Email khớp với tiêu chí.',
+                ], 404);
             }
         }
 
-        // --- NGUỒN 2: TÌM TRONG LCMS (Moodle Scraper) ---
-        if ($source === 'lcms' || $source === 'both') {
-            $lcmsUrl = \App\Models\SystemParameter::where('key', 'lcmsUrl')->value('value') ?: 'https://lcms.ntt.edu.vn';
-            $lcmsUser = \App\Models\SystemParameter::where('key', 'lcmsUser')->value('value');
-            $lcmsPass = \App\Models\SystemParameter::where('key', 'lcmsPass')->value('value');
-
-            if ($lcmsUrl && $lcmsUser && $lcmsPass) {
-                try {
-                    \Illuminate\Support\Facades\Log::info("LCMS Login: $lcmsUser");
-                    $client = new \GuzzleHttp\Client(['cookies' => true, 'verify' => false, 'headers' => [
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                    ]]);
-                    
-                    $loginUrl = rtrim($lcmsUrl, '/') . '/login/index.php';
-                    $res1 = $client->get($loginUrl);
-                    $html1 = (string)$res1->getBody();
-                    
-                    if (preg_match('/name="logintoken" value="([^"]+)"/', $html1, $mToken)) {
-                        $loginToken = $mToken[1];
-                        
-                        $client->post($loginUrl, [
-                            'form_params' => [
-                                'username' => $lcmsUser,
-                                'password' => $lcmsPass,
-                                'logintoken' => $loginToken
-                            ]
-                        ]);
-                        
-                        // 4 Cấp độ ưu tiên tìm kiếm trên LCMS
-                        $department = trim((string)$request->input('department'));
-                        $subjectCode = '';
-                        if ($subject) {
-                            if (preg_match('/^([A-Z0-9]+)\s*-/', $subject, $m)) {
-                                $subjectCode = $m[1];
-                            } else {
-                                $subjectCode = explode(' ', $subject)[0];
-                            }
-                        }
-
-                        // Với Lịch sinh hoạt chủ nhiệm online: trích mã sinh hoạt (vd: SHCN75)
-                        $homeroomCode = '';
-                        if ($isHomeroom) {
-                            foreach ([$room, $subject, $content] as $candidateText) {
-                                if ($candidateText && preg_match('/\b(SHCN[A-Z0-9_-]*)\b/i', $candidateText, $mShcn)) {
-                                    $homeroomCode = strtoupper($mShcn[1]);
-                                    break;
-                                }
-                            }
-                            if ($homeroomCode === '' && $room !== '' && !preg_match('/^(online|trực\s*tuyến)$/iu', $room)) {
-                                if (preg_match('/^([A-Z0-9_-]{3,})/i', $room, $mRoom)) {
-                                    $homeroomCode = strtoupper($mRoom[1]);
-                                }
-                            }
-                            if ($homeroomCode === '' && $subjectCode !== '') {
-                                $homeroomCode = $subjectCode;
-                            }
-                        }
-
-                        $searchQueries = [];
-                        if ($isHomeroom && $homeroomCode !== '') {
-                            if ($class && $lecturer) {
-                                $searchQueries[] = trim("$homeroomCode $class $lecturer");
-                            }
-                            if ($class) {
-                                $searchQueries[] = trim("$homeroomCode $class");
-                            }
-                            if ($lecturer) {
-                                $searchQueries[] = trim("$homeroomCode $lecturer");
-                            }
-                            if ($class && $lecturer) {
-                                $searchQueries[] = trim("$class $lecturer");
-                            }
-                            $searchQueries[] = trim($homeroomCode);
-                        } else {
-                            if ($subjectCode && $class && $lecturer && $department) {
-                                $searchQueries[] = trim("$subjectCode $class $lecturer $department");
-                            }
-                            if ($subjectCode && $class && $lecturer) {
-                                $searchQueries[] = trim("$subjectCode $class $lecturer");
-                            }
-                            if ($subjectCode && $class) {
-                                $searchQueries[] = trim("$subjectCode $class");
-                            }
-                            
-                            // Fallbacks (Các bộ lọc nới lỏng)
-                            if ($class && $lecturer) {
-                                $searchQueries[] = trim("$class $lecturer");
-                            }
-                            if ($subjectCode) {
-                                $searchQueries[] = trim($subjectCode); // Khôi phục tìm bằng Mã môn để gánh team cho search ngu của Moodle
-                            }
-                        }
-                        
-                        $searchQueries = array_values(array_filter(array_unique($searchQueries)));
-                        
-                        $logFile = storage_path('logs/lcms_debug.log');
-                        file_put_contents($logFile, "=== BẮT ĐẦU TÌM KIẾM LCMS (" . date('Y-m-d H:i:s') . ") ===\n");
-                        file_put_contents($logFile, "Mode: " . ($isHomeroom ? "HOMEROOM (Code='$homeroomCode')" : "ONLINE (SubCode='$subjectCode')") . ", Class='$class', Lec='$lecturer'\n", FILE_APPEND);
-                        file_put_contents($logFile, "Tổng cộng có " . count($searchQueries) . " lệnh tìm kiếm: " . implode(" | ", $searchQueries) . "\n\n", FILE_APPEND);
-
-                        $bestLink = null;
-                        $bestScore = 0;
-                        
-                        foreach ($searchQueries as $searchTerm) {
-                            if (!$searchTerm) continue;
-                            
-                            try {
-                                file_put_contents($logFile, "-> Lệnh tìm: '$searchTerm'\n", FILE_APPEND);
-                                $searchQuery = urlencode($searchTerm);
-                                $searchUrl = rtrim($lcmsUrl, '/') . '/course/search.php?areaids=core_course-course&q=' . $searchQuery;
-                                
-                                $resSearch = $client->get($searchUrl, [
-                                    'allow_redirects' => ['track_redirects' => true],
-                                    'timeout' => 15, // Đặt timeout cho mỗi truy vấn để tránh treo toàn bộ
-                                    'http_errors' => false // Không ném exception nếu Moodle lỗi 50x
-                                ]);
-                                
-                                file_put_contents($logFile, "   HTTP Status: " . $resSearch->getStatusCode() . "\n", FILE_APPEND);
-                                
-                                if ($resSearch->getStatusCode() >= 400) {
-                                    file_put_contents($logFile, "   Bỏ qua do lỗi HTTP!\n", FILE_APPEND);
-                                    continue;
-                                }
-                                
-                                $htmlSearch = (string)$resSearch->getBody();
-                                
-                                $redirectHistory = $resSearch->getHeader('X-Guzzle-Redirect-History');
-                                $currentUrl = empty($redirectHistory) ? $searchUrl : end($redirectHistory);
-                                
-                                $courseUrlsForTerm = [];
-                                if (strpos($currentUrl, 'course/view.php') !== false) {
-                                    $courseUrlsForTerm[] = $currentUrl;
-                                    file_put_contents($logFile, "   Redirect thẳng vào khóa học!\n", FILE_APPEND);
-                                } else {
-                                    if (preg_match_all('/href="([^"]+course\/view\.php\?id=\d+)[^"]*"/i', $htmlSearch, $mCourses)) {
-                                        $courseUrlsForTerm = array_unique($mCourses[1]);
-                                        file_put_contents($logFile, "   Tìm thấy " . count($courseUrlsForTerm) . " khóa học.\n", FILE_APPEND);
-                                    } else {
-                                        file_put_contents($logFile, "   Không thấy khóa học nào.\n", FILE_APPEND);
-                                    }
-                                }
-                                
-                                if (!empty($courseUrlsForTerm)) {
-                                    foreach (array_slice($courseUrlsForTerm, 0, 10) as $courseUrl) {
-                                        $courseUrl = str_replace('&amp;', '&', $courseUrl);
-                                        file_put_contents($logFile, "   => Check khóa: $courseUrl\n", FILE_APPEND);
-                                        
-                                        if ($courseUrl !== $currentUrl) {
-                                            $resCourse = $client->get($courseUrl, ['timeout' => 10, 'http_errors' => false]);
-                                            $htmlCourse = (string)$resCourse->getBody();
-                                        } else {
-                                            $htmlCourse = $htmlSearch;
-                                        }
-                                        
-                                        // KIỂM TRA ĐIỀU KIỆN TIÊN QUYẾT: Khóa học phải khớp lớp (hoặc mã sinh hoạt với SHCN)!
-                                        $courseText = preg_replace('/[\s\-]/', '', strtolower(strip_tags($htmlCourse)));
-                                        $classMatched = !$class || strpos($courseText, preg_replace('/[\s\-]/', '', strtolower($class))) !== false;
-                                        $homeroomMatched = $isHomeroom && $homeroomCode !== ''
-                                            && strpos($courseText, preg_replace('/[\s\-]/', '', strtolower($homeroomCode))) !== false;
-
-                                        if (!$classMatched && !$homeroomMatched) {
-                                            file_put_contents($logFile, "      => BỎ QUA vì không khớp class '$class'" . ($homeroomCode ? " và mã '$homeroomCode'" : "") . "\n", FILE_APPEND);
-                                            continue;
-                                        }
-                                        file_put_contents($logFile, "      => CHẤP NHẬN (" . ($classMatched ? 'CLASS' : 'SHCN_CODE') . ")!\n", FILE_APPEND);
-                                        
-                                        $linkPositions = [];
-        
-                                        // Link trực tiếp
-                                        if (preg_match_all('/https:\/\/meet\.google\.com\/[a-z0-9\-]+/i', $htmlCourse, $mLinks, PREG_OFFSET_CAPTURE)) {
-                                            foreach ($mLinks[0] as $match) {
-                                                $linkPositions[$match[1]] = $match[0];
-                                                file_put_contents($logFile, "         - Link trực tiếp: " . $match[0] . "\n", FILE_APPEND);
-                                            }
-                                        }
-        
-                                        // Link ẩn qua mod/url/view.php
-                                        if (preg_match_all('/href="([^"]*mod\/url\/view\.php\?id=\d+)"/i', $htmlCourse, $mUrlMods, PREG_OFFSET_CAPTURE)) {
-                                            $checkedUrls = [];
-                                            foreach ($mUrlMods[1] as $match) {
-                                                $urlMod = $match[0];
-                                                $offset = $match[1];
-                                                
-                                                if (in_array($urlMod, $checkedUrls)) continue;
-                                                if (count($checkedUrls) >= 5) break; 
-                                                $checkedUrls[] = $urlMod;
-                                                
-                                                $urlMod = str_replace('&amp;', '&', $urlMod);
-                                                try {
-                                                    $resUrl = $client->get($urlMod, ['timeout' => 10]);
-                                                    $htmlUrl = (string)$resUrl->getBody();
-                                                    
-                                                    if (preg_match('/https:\/\/meet\.google\.com\/[a-z0-9\-]+/i', $htmlUrl, $mMeetHidden)) {
-                                                        $linkPositions[$offset] = $mMeetHidden[0];
-                                                        file_put_contents($logFile, "         - Link ẩn: " . $mMeetHidden[0] . "\n", FILE_APPEND);
-                                                    }
-                                                } catch (\Exception $e) {}
-                                            }
-                                        }
-        
-                                        if (!empty($linkPositions)) {
-                                            ksort($linkPositions);
-                                            $bestLink = end($linkPositions);
-                                            $bestScore = 10;
-                                            file_put_contents($logFile, "      => CHỐT LINK: $bestLink\n", FILE_APPEND);
-                                            break 2; // Thoát khỏi 2 vòng lặp foreach
-                                        } else {
-                                            file_put_contents($logFile, "      => KHÔNG TÌM THẤY LINK NÀO!\n", FILE_APPEND);
-                                        }
-                                    }
-                                }
-                            } catch (\Exception $e) {
-                                file_put_contents($logFile, "   => NGOẠI LỆ: " . $e->getMessage() . "\n", FILE_APPEND);
-                                \Illuminate\Support\Facades\Log::warning("LCMS Search Query Failed: " . $e->getMessage());
-                                continue;
-                            }
-                        }
-                    }
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error("LCMS Exception: " . $e->getMessage());
-                }
-            } else if ($source === 'lcms') {
-                return response()->json(['error' => 'Chưa cấu hình tài khoản LCMS trong hệ thống.'], 400);
+        // --- NGUỒN 2: TÌM TRONG LCMS (Moodle thông minh: bắt nút JOIN CALL, nhãn GV, mod/url redirect, mod/googlemeet, mod/page, mod/forum) ---
+        if (($source === 'lcms' || ($source === 'both' && ! $bestLink))) {
+            $lcmsRes = $finder->findFromLcms($context);
+            if (! empty($lcmsRes['link'])) {
+                $bestLink = $lcmsRes['link'];
+                $bestScore = (int) ($lcmsRes['score'] ?? 10);
+                $matchedLabel = $lcmsRes['matched_label'] ?? null;
+            } elseif ($source === 'lcms') {
+                return response()->json([
+                    'error' => $lcmsRes['error'] ?: 'Không tìm thấy Link Google Meet nào từ hệ thống E-Learning (LCMS) khớp với tiêu chí.',
+                ], (int) ($lcmsRes['status'] ?? 404));
             }
         }
 
         if ($bestLink) {
-            return response()->json(['link' => $bestLink, 'score' => $bestScore]);
+            return response()->json([
+                'link' => $bestLink,
+                'score' => $bestScore,
+                'matched_label' => $matchedLabel,
+            ]);
         }
-        
+
         $sourceName = $source === 'email' ? 'Email' : ($source === 'lcms' ? 'hệ thống E-Learning (LCMS)' : 'Email hoặc LCMS');
+
         return response()->json(['error' => "Không tìm thấy Link Google Meet nào từ $sourceName khớp với tiêu chí."], 404);
     }
 
