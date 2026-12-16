@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Log;
 
 class SmartMeetLinkFinderService
 {
-    private const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM/exec';
+    private const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbweR0p-OLIZ6gy2Gb_xcv3PGZnIHKSD1RubNU_WKWZRj_fMNj-v0cT00OxotjN1J64d/exec';
+
+    private const LEGACY_GAS_URL = 'https://script.google.com/macros/s/AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM/exec';
 
     /**
      * Những đường dẫn không phải phòng họp Google Meet thực tế.
@@ -43,7 +45,10 @@ class SmartMeetLinkFinderService
      */
     public function findFromEmail(array $context): array
     {
-        $gasUrl = (string) (SystemParameter::where('key', 'gasEmailUrl')->value('value') ?: self::DEFAULT_GAS_URL);
+        $configuredGasUrl = trim((string) SystemParameter::where('key', 'gasEmailUrl')->value('value'));
+        $gasUrl = ($configuredGasUrl !== '' && $configuredGasUrl !== self::LEGACY_GAS_URL)
+            ? $configuredGasUrl
+            : self::DEFAULT_GAS_URL;
         $gasError = null;
 
         try {
