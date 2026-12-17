@@ -152,13 +152,13 @@
             setInterval(pingWebCron, INTERVAL);
         })();
 
-        // Heartbeat giữ trạng thái "Đang online" chính xác khi nhân viên mở tab làm việc
+        // Heartbeat giữ trạng thái "Đang online" liên tục chừng nào chưa đăng xuất và chưa tắt trình duyệt
+        // (vẫn chạy ngay cả khi chuyển sang tab khác hoặc thu nhỏ cửa sổ)
         (function () {
             const HB_KEY = 'nttu_presence_last_ping';
-            const HB_INTERVAL = 90 * 1000;
-            const HB_MIN_GAP = 75 * 1000;
+            const HB_INTERVAL = 2 * 60 * 1000;
+            const HB_MIN_GAP = 90 * 1000;
             function sendPresenceHeartbeat(force = false) {
-                if (document.visibilityState === 'hidden') return;
                 const last = parseInt(localStorage.getItem(HB_KEY) || '0', 10);
                 const now = Date.now();
                 if (!force && now - last < HB_MIN_GAP) return;
@@ -177,6 +177,7 @@
                     sendPresenceHeartbeat(false);
                 }
             });
+            window.addEventListener('focus', () => sendPresenceHeartbeat(false));
         })();
     </script>
     @endauth

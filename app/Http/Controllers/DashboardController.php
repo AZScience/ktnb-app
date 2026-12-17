@@ -100,7 +100,9 @@ class DashboardController extends Controller
             }
         });
 
-        $onlineThreshold = now()->subMinutes(10);
+        // Giữ trạng thái "Đang online" trong cửa sổ 30 phút (kết hợp heartbeat chạy nền mỗi 2 phút);
+        // chỉ loại ngay khi người dùng bấm Đăng xuất (last_seen_at = null) hoặc tắt trình duyệt quá cửa sổ timeout.
+        $onlineThreshold = now()->subMinutes(30);
 
         $activeVisitUserIds = [];
         try {
@@ -115,11 +117,9 @@ class DashboardController extends Controller
         }
 
         $onlineUsers = User::query()
+            ->whereNotNull('last_seen_at')
             ->where(function ($query) use ($onlineThreshold, $activeVisitUserIds) {
-                $query->where(function ($sub) use ($onlineThreshold) {
-                    $sub->whereNotNull('last_seen_at')
-                        ->where('last_seen_at', '>=', $onlineThreshold);
-                });
+                $query->where('last_seen_at', '>=', $onlineThreshold);
                 if (! empty($activeVisitUserIds)) {
                     $query->orWhereIn('id', $activeVisitUserIds);
                 }
