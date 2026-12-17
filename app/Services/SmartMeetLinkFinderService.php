@@ -203,6 +203,8 @@ class SmartMeetLinkFinderService
             if ($response) {
                 $gasData = json_decode($response, true);
                 if (is_array($gasData)) {
+                    $gasTimestamp = $this->parseTimestampValue($gasData['timestamp'] ?? $gasData['date'] ?? $gasData['received_at'] ?? null);
+
                     if (! empty($gasData['link']) && is_string($gasData['link'])) {
                         $resolved = $this->extractMeetUrlFromAnyString($gasData['link']);
                         if ($resolved !== null) {
@@ -211,6 +213,7 @@ class SmartMeetLinkFinderService
                                 'label' => (string) ($gasData['label'] ?? $gasData['subject'] ?? 'Email'),
                                 'score' => (int) ($gasData['score'] ?? 20),
                                 'order' => $baseOrder + 1,
+                                'timestamp' => $gasTimestamp,
                             ];
                         }
                     }
@@ -223,6 +226,10 @@ class SmartMeetLinkFinderService
                             $baseOrder + 10,
                             (string) ($gasData['email_subject'] ?? '')
                         );
+                        foreach ($htmlCandidates as &$hc) {
+                            $hc['timestamp'] = $gasTimestamp;
+                        }
+                        unset($hc);
                         $candidates = array_merge($candidates, $htmlCandidates);
                     }
 
@@ -234,11 +241,16 @@ class SmartMeetLinkFinderService
                                 continue;
                             }
                             $label = is_array($cand) ? (string) ($cand['label'] ?? $cand['text'] ?? '') : '';
+                            $candTs = is_array($cand)
+                                ? $this->parseTimestampValue($cand['timestamp'] ?? $cand['date'] ?? $cand['received_at'] ?? $gasTimestamp)
+                                : $gasTimestamp;
                             $candidates[] = [
                                 'url' => $resolved,
                                 'label' => $label,
-                                'score' => $this->scoreCandidate($label, '', $context, true),
+                                'score' => $this->scoreCandidate($label, '', $context, true)
+                                    + $this->calculateEmailRecencyBonus($candTs, (string) ($context['date'] ?? '')),
                                 'order' => $baseOrder + 100 + $idx,
+                                'timestamp' => $candTs,
                             ];
                         }
                     }
@@ -1182,18 +1194,29 @@ class SmartMeetLinkFinderService
             }
 
             rsort($matchedMsgNums);
+            $recentMsgNums = array_slice($matchedMsgNums, 0, 12);
+            $totalRecent = count($recentMsgNums);
             $candidates = [];
-            $order = 0;
 
-            foreach (array_slice($matchedMsgNums, 0, 12) as $msgNum) {
+            foreach ($recentMsgNums as $idx => $msgNum) {
                 $header = @imap_headerinfo($inbox, $msgNum);
                 $emailSubject = isset($header->subject) ? (string) imap_utf8($header->subject) : '';
+                $msgTs = isset($header->udate)
+                    ? (int) $header->udate
+                    : (isset($header->date) ? (int) strtotime((string) $header->date) : 0);
                 $htmlBody = $this->readImapMessageBody($inbox, $msgNum);
                 if ($htmlBody === '') {
                     continue;
                 }
-                $order++;
-                $found = $this->extractMeetCandidatesFromHtml($htmlBody, $context, $order * 20, $emailSubject);
+                // Email mới hơn có order lớn hơn và được cộng điểm độ mới (ưu tiên email mới nhất)
+                $emailOrder = ($totalRecent - $idx) * 20;
+                $recencyBonus = $this->calculateEmailRecencyBonus($msgTs, (string) ($context['date'] ?? ''));
+                $found = $this->extractMeetCandidatesFromHtml($htmlBody, $context, $emailOrder, $emailSubject);
+                foreach ($found as &$cand) {
+                    $cand['score'] += $recencyBonus;
+                    $cand['timestamp'] = $msgTs;
+                }
+                unset($cand);
                 $candidates = array_merge($candidates, $found);
             }
 
@@ -1484,8 +1507,8 @@ class SmartMeetLinkFinderService
     }
 
     /**
-     * @param  array<int, array{url: string, label: string, score: int, order: int}>  $candidates
-     * @return ?array{url: string, label: string, score: int, order: int}
+     * @param  array<int, array{url: string, label: string, score: int, order: int, timestamp?: int}>  $candidates
+     * @return ?array{url: string, label: string, score: int, order: int, timestamp?: int}
      */
     private function pickBestCandidate(array $candidates): ?array
     {
@@ -1498,10 +1521,68 @@ class SmartMeetLinkFinderService
                 return $b['score'] <=> $a['score'];
             }
 
+            $tsA = (int) ($a['timestamp'] ?? 0);
+            $tsB = (int) ($b['timestamp'] ?? 0);
+            if ($tsA !== $tsB) {
+                return $tsB <=> $tsA;
+            }
+
             return $b['order'] <=> $a['order'];
         });
 
         return $candidates[0];
+    }
+
+    private function parseTimestampValue(mixed $value): int
+    {
+        if (is_int($value)) {
+            return $value > 1000000000000 ? (int) floor($value / 1000) : $value;
+        }
+        if (is_numeric($value)) {
+            $num = (int) $value;
+
+            return $num > 1000000000000 ? (int) floor($num / 1000) : $num;
+        }
+        if (is_string($value) && trim($value) !== '') {
+            $ts = strtotime($value);
+
+            return $ts !== false ? $ts : 0;
+        }
+
+        return 0;
+    }
+
+    /**
+     * Cộng điểm ưu tiên cho email mới nhất / đúng ngày học.
+     */
+    private function calculateEmailRecencyBonus(int $msgTs, string $targetDate = ''): int
+    {
+        if ($msgTs <= 0) {
+            return 0;
+        }
+
+        $bonus = 0;
+
+        // Nếu khớp đúng ngày học đang kiểm tra -> ưu tiên rất cao
+        if ($targetDate !== '') {
+            $msgDate = date('d/m/Y', $msgTs);
+            if (in_array($msgDate, $this->buildDateVariants($targetDate), true)) {
+                $bonus += 40;
+            }
+        }
+
+        $ageSeconds = max(0, time() - $msgTs);
+        if ($ageSeconds <= 6 * 3600) {
+            $bonus += 35;
+        } elseif ($ageSeconds <= 24 * 3600) {
+            $bonus += 25;
+        } elseif ($ageSeconds <= 3 * 86400) {
+            $bonus += 15;
+        } elseif ($ageSeconds <= 7 * 86400) {
+            $bonus += 8;
+        }
+
+        return $bonus;
     }
 
     private function courseMatchesContext(
