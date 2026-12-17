@@ -355,6 +355,7 @@ class DailySchedule extends Model
                 'advancedDateReloads' => true,
                 'iconToolbar' => true,
                 'cardIcon' => 'book-user',
+                'statusOnAddCopyOnly' => true,
             ],
             'online' => [
                 'recordingOnlyOnEdit' => true,
@@ -378,6 +379,7 @@ class DailySchedule extends Model
                 'advancedDateReloads' => true,
                 'iconToolbar' => true,
                 'cardIcon' => 'monitor-check',
+                'statusOnAddCopyOnly' => true,
             ],
             'exams' => [
                 'recordingOnlyOnEdit' => true,
