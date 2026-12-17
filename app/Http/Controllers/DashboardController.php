@@ -86,6 +86,8 @@ class DashboardController extends Controller
 
         $recentLogs = ActivityLog::orderByDesc('logged_at')->limit(10)->get();
 
+        SiteVisit::ensureTableExists();
+
         $visitCounts = Cache::remember(TrackUserVisit::CACHE_KEY, 60, function (): array {
             try {
                 return [
@@ -104,9 +106,16 @@ class DashboardController extends Controller
             ->orderByDesc('last_seen_at')
             ->get(['id', 'name', 'email', 'last_seen_at']);
 
+        $onlineCount = $onlineUsers->count();
+        $todayCount = max((int) ($visitCounts['today'] ?? 0), $onlineCount);
+        $weeklyCount = max((int) ($visitCounts['weekly'] ?? 0), $todayCount);
+        $monthlyCount = max((int) ($visitCounts['monthly'] ?? 0), $weeklyCount);
+
         $visitStats = [
-            'online' => $onlineUsers->count(),
-            ...$visitCounts,
+            'online' => $onlineCount,
+            'today' => $todayCount,
+            'weekly' => $weeklyCount,
+            'monthly' => $monthlyCount,
         ];
 
         $incidentByLecturer = $todayIncidents->groupBy(fn ($item) => $item->lecturer ?: 'Chưa rõ')->map->count()->sortDesc()->take(5);

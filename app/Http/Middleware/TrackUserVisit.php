@@ -72,6 +72,10 @@ class TrackUserVisit
 
     private function recordPageVisit(Request $request, User $user): void
     {
+        if (! SiteVisit::ensureTableExists()) {
+            return;
+        }
+
         $now = now();
         $todayKey = $now->toDateString();
         $session = $request->hasSession() ? $request->session() : null;
