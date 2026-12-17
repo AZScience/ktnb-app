@@ -68,14 +68,30 @@ class SmartMeetLinkFinderService
         $context['lecturer_emails'] = $allLecturerEmails;
         $primaryLecturerEmail = $dbEmails[0] ?? ($inferredEmails[0] ?? '');
 
+        $cleanLecturer = $this->stripLecturerTitles((string) ($context['lecturer'] ?? ''));
+        $subjectStr = trim((string) ($context['subject'] ?? $context['content'] ?? ''));
+        $subjectCode = $this->extractSubjectCode($subjectStr);
+        $context['subject_code'] = $subjectCode;
+        $context['subject_name'] = $this->extractSubjectName($subjectStr);
+        $context['homeroom_code'] = (bool) ($context['is_homeroom'] ?? false)
+            ? $this->extractHomeroomCode(
+                (string) ($context['room'] ?? ''),
+                $subjectStr,
+                (string) ($context['content'] ?? ''),
+                $subjectCode
+            )
+            : '';
+
         $basePayload = [
             'room' => (string) ($context['room'] ?? ''),
             'class' => (string) ($context['class'] ?? ''),
-            'lecturer' => (string) ($context['lecturer'] ?? ''),
+            'lecturer' => $cleanLecturer !== '' ? $cleanLecturer : (string) ($context['lecturer'] ?? ''),
             'lecturer_email' => $primaryLecturerEmail,
             'period' => (string) ($context['period'] ?? ''),
-            'subject' => (string) ($context['subject'] ?? ''),
+            'subject' => $subjectStr,
+            'subject_code' => $subjectCode,
             'content' => (string) ($context['content'] ?? ''),
+            'date' => (string) ($context['date'] ?? ''),
             'is_homeroom' => (bool) ($context['is_homeroom'] ?? false),
             'smart_html' => true,
             'include_html_links' => true,
@@ -1126,19 +1142,23 @@ class SmartMeetLinkFinderService
         try {
             $sinceDate = date('d-M-Y', strtotime('-14 days'));
             $lecturerEmails = is_array($context['lecturer_emails'] ?? null) ? $context['lecturer_emails'] : [];
+            $cleanLecturer = $this->stripLecturerTitles((string) ($context['lecturer'] ?? ''));
+            $subjectCode = $this->extractSubjectCode((string) ($context['subject'] ?? $context['content'] ?? ''));
+            $subjectName = $this->extractSubjectName((string) ($context['subject'] ?? $context['content'] ?? ''));
             $searchTerms = array_values(array_filter(array_unique(array_merge(
-                $lecturerEmails,
                 [
                     trim((string) ($context['class'] ?? '')),
+                    $subjectCode,
                     $this->extractHomeroomCode(
                         (string) ($context['room'] ?? ''),
                         (string) ($context['subject'] ?? ''),
                         (string) ($context['content'] ?? ''),
-                        $this->extractSubjectCode((string) ($context['subject'] ?? ''))
+                        $subjectCode
                     ),
-                    $this->extractSubjectCode((string) ($context['subject'] ?? '')),
-                    trim((string) ($context['lecturer'] ?? '')),
-                ]
+                    $cleanLecturer,
+                    $subjectName,
+                ],
+                $lecturerEmails
             ))));
 
             $matchedMsgNums = [];
@@ -1269,7 +1289,7 @@ class SmartMeetLinkFinderService
         $combinedNorm = $this->normalizeText($label.' '.$nearby);
         $combinedCompact = preg_replace('/[\s\-_]/', '', $combinedNorm) ?? '';
 
-        $lecturer = trim((string) ($context['lecturer'] ?? ''));
+        $lecturer = $this->stripLecturerTitles((string) ($context['lecturer'] ?? ''));
         if ($lecturer !== '') {
             $lecNorm = $this->normalizeText($lecturer);
             if ($lecNorm !== '' && str_contains($labelNorm, $lecNorm)) {
@@ -1347,7 +1367,39 @@ class SmartMeetLinkFinderService
         if ($subjectCode !== '') {
             $scCompact = preg_replace('/[\s\-_]/', '', $this->normalizeText($subjectCode)) ?? '';
             if ($scCompact !== '' && str_contains($combinedCompact, $scCompact)) {
-                $score += 50;
+                $score += 75;
+            }
+        }
+
+        // Khớp tên môn học / học phần trong nội dung email (vd: "Tâm lý học giáo dục")
+        $subjectName = trim((string) ($context['subject_name'] ?? $this->extractSubjectName((string) ($context['subject'] ?? $context['content'] ?? ''))));
+        if ($subjectName !== '') {
+            $snNorm = $this->normalizeText($subjectName);
+            if (strlen($snNorm) >= 6 && str_contains($combinedNorm, $snNorm)) {
+                $score += 65;
+            }
+        }
+
+        // Khớp tiết học trong nội dung email (vd: "12-16" khớp "từ tiết 12 đến tiết 16" hoặc "tiết 12-16")
+        $period = trim((string) ($context['period'] ?? ''));
+        if ($period !== '' && preg_match('/(\d{1,2})\s*[-–]\s*(\d{1,2})/', $period, $mPer)) {
+            $pStart = (int) $mPer[1];
+            $pEnd = (int) $mPer[2];
+            $periodRegex = '/(?:tiet\s*'.$pStart.'\s*(?:den|toi|[-–])\s*(?:tiet\s*)?'.$pEnd.'\b|\b'.$pStart.'\s*[-–]\s*'.$pEnd.'\b)/i';
+            if (preg_match($periodRegex, $combinedNorm)) {
+                $score += 45;
+            }
+        }
+
+        // Khớp ngày học trong tiêu đề / nội dung email (vd: "17/12/2026" trong "BÁO GIẢNG NGÀY 17/12/2026")
+        $dateStr = trim((string) ($context['date'] ?? ''));
+        if ($dateStr !== '') {
+            $dateVariants = $this->buildDateVariants($dateStr);
+            foreach ($dateVariants as $dv) {
+                if (str_contains($combinedNorm, $dv)) {
+                    $score += 35;
+                    break;
+                }
             }
         }
 
@@ -1377,7 +1429,7 @@ class SmartMeetLinkFinderService
         $labelNorm = $this->normalizeText($label);
         $combinedNorm = $this->normalizeText($label.' '.$nearby);
 
-        $lecturer = trim((string) ($context['lecturer'] ?? ''));
+        $lecturer = $this->stripLecturerTitles((string) ($context['lecturer'] ?? ''));
         if ($lecturer !== '') {
             $lecNorm = $this->normalizeText($lecturer);
             if ($lecNorm !== '' && str_contains($labelNorm, $lecNorm)) {
@@ -1542,14 +1594,63 @@ class SmartMeetLinkFinderService
 
     private function extractSubjectCode(string $subject): string
     {
+        $subject = trim($subject);
         if ($subject === '') {
             return '';
         }
-        if (preg_match('/^([A-Z0-9]+)\s*-/', $subject, $m)) {
+        // Ưu tiên mã lớp học phần (MLHP) dạng số 8-15 chữ số nằm bất kỳ đâu trong chuỗi
+        if (preg_match('/\b(\d{8,15})\b/', $subject, $mNum)) {
+            return $mNum[1];
+        }
+        if (preg_match('/^([A-Z0-9]+)\s*-/i', $subject, $m)) {
             return $m[1];
         }
 
         return explode(' ', $subject)[0] ?? '';
+    }
+
+    /**
+     * Tách tên môn học sạch từ chuỗi kiểu "110108048101 - Tâm lý học giáo dục" hoặc "Tâm lý học giáo dục (110108048101)".
+     */
+    private function extractSubjectName(string $subject): string
+    {
+        $subject = trim($subject);
+        if ($subject === '') {
+            return '';
+        }
+        // Bỏ mã số đầu chuỗi kiểu "110108048101 - "
+        $clean = (string) preg_replace('/^[A-Z0-9_\-]{4,}\s*[-–:]\s*/iu', '', $subject);
+        // Bỏ phần MLHP / mã trong ngoặc hoặc sau "MLHP:"
+        $clean = (string) preg_replace('/\bMLHP\s*:?\s*[A-Z0-9_\-]+/iu', '', $clean);
+        $clean = (string) preg_replace('/\([A-Z0-9_\-\s]{4,}\)/iu', '', $clean);
+        $clean = trim((string) preg_replace('/\s+/u', ' ', $clean), " -–:.,;");
+
+        return mb_strlen($clean, 'UTF-8') >= 5 ? $clean : '';
+    }
+
+    /**
+     * Tạo các dạng chuỗi ngày phổ biến (dd/mm/yyyy, dd-mm-yyyy, d/m/yyyy) để khớp nội dung email.
+     *
+     * @return array<int, string>
+     */
+    private function buildDateVariants(string $dateStr): array
+    {
+        $ts = false;
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $dateStr, $m)) {
+            $ts = mktime(0, 0, 0, (int) $m[2], (int) $m[1], (int) $m[3]);
+        } elseif (preg_match('/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/', $dateStr, $m)) {
+            $ts = mktime(0, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1]);
+        }
+        if ($ts === false) {
+            return [];
+        }
+
+        return array_values(array_unique([
+            date('d/m/Y', $ts),
+            date('d-m-Y', $ts),
+            date('j/n/Y', $ts),
+            date('d/m', $ts),
+        ]));
     }
 
     private function extractHomeroomCode(string $room, string $subject, string $content, string $subjectCode): string
