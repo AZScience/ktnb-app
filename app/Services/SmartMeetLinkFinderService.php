@@ -491,13 +491,17 @@ class SmartMeetLinkFinderService
         $department = trim((string) ($context['department'] ?? ''));
         $isHomeroom = (bool) ($context['is_homeroom'] ?? false);
 
-        $subjectCode = $this->extractSubjectCode($subject);
+        $subjectStr = $subject !== '' ? $subject : $content;
+        $subjectCode = $this->extractSubjectCode($subjectStr);
+        $subjectName = $this->extractSubjectName($subjectStr);
+        $cleanLecturer = $this->stripLecturerTitles($lecturer);
         $homeroomCode = $isHomeroom ? $this->extractHomeroomCode($room, $subject, $content, $subjectCode) : '';
 
         $context['subject_code'] = $subjectCode;
+        $context['subject_name'] = $subjectName;
         $context['homeroom_code'] = $homeroomCode;
 
-        $searchQueries = $this->buildLcmsSearchQueries($isHomeroom, $homeroomCode, $subjectCode, $class, $lecturer, $department);
+        $searchQueries = $this->buildLcmsSearchQueries($isHomeroom, $homeroomCode, $subjectCode, $subjectName, $class, $cleanLecturer, $department);
 
         $logFile = storage_path('logs/lcms_debug.log');
         @file_put_contents($logFile, '=== BẮT ĐẦU TÌM KIẾM LCMS THÔNG MINH ('.date('Y-m-d H:i:s').") ===\n");
@@ -618,8 +622,8 @@ class SmartMeetLinkFinderService
                             $htmlCourse = $htmlSearch;
                         }
 
-                        if (! $this->courseMatchesContext($htmlCourse, $class, $isHomeroom, $homeroomCode, $lecturer, $subjectCode)) {
-                            @file_put_contents($logFile, "      => BỎ QUA vì không khớp lớp/SHCN/GV\n", FILE_APPEND);
+                        if (! $this->courseMatchesContext($htmlCourse, $class, $isHomeroom, $homeroomCode, $cleanLecturer, $subjectCode, $subjectName)) {
+                            @file_put_contents($logFile, "      => BỎ QUA vì không khớp đúng môn học/lớp/SHCN/GV\n", FILE_APPEND);
                             continue;
                         }
 
@@ -1602,35 +1606,69 @@ class SmartMeetLinkFinderService
         bool $isHomeroom,
         string $homeroomCode,
         string $lecturer,
-        string $subjectCode
+        string $subjectCode,
+        string $subjectName = ''
     ): bool {
-        $courseText = preg_replace('/[\s\-]/', '', $this->normalizeText(strip_tags($htmlCourse))) ?? '';
+        $courseText = preg_replace('/[\s\-_\.]/', '', $this->normalizeText(strip_tags($htmlCourse))) ?? '';
 
-        $classMatched = $class === '';
-        if (! $classMatched) {
-            $classNorm = $this->normalizeText($class);
-            $classCompact = preg_replace('/[\s\-]/', '', $classNorm) ?? '';
-            $classPrimaryToken = preg_replace('/[\s\-]/', '', explode(' ', $classNorm)[0] ?? '') ?? '';
-            $classMatched = ($classCompact !== '' && str_contains($courseText, $classCompact))
-                || (strlen($classPrimaryToken) >= 4 && str_contains($courseText, $classPrimaryToken));
+        $classCompact = preg_replace('/[\s\-_\.]/', '', $this->normalizeText($class)) ?? '';
+        $classMatched = $classCompact !== '' && str_contains($courseText, $classCompact);
+
+        $lecCompact = preg_replace('/[\s\-_\.]/', '', $this->normalizeText($this->stripLecturerTitles($lecturer))) ?? '';
+        $lecturerMatched = $lecCompact !== '' && str_contains($courseText, $lecCompact);
+
+        $subCodeCompact = preg_replace('/[\s\-_\.]/', '', $this->normalizeText($subjectCode)) ?? '';
+        $subCodeMatched = $subCodeCompact !== '' && str_contains($courseText, $subCodeCompact);
+        $isUniqueMlhp = $subCodeMatched && (bool) preg_match('/^\d{8,15}$/', $subCodeCompact);
+
+        $subNameCompact = preg_replace('/[\s\-_\.]/', '', $this->normalizeText($subjectName)) ?? '';
+        $subNameMatched = strlen($subNameCompact) >= 6 && str_contains($courseText, $subNameCompact);
+        $subjectMatched = $subCodeMatched || $subNameMatched;
+
+        if ($isHomeroom) {
+            $hcCompact = preg_replace('/[\s\-_\.]/', '', $this->normalizeText($homeroomCode)) ?? '';
+            $homeroomKeywordMatched = ($hcCompact !== '' && str_contains($courseText, $hcCompact))
+                || str_contains($courseText, 'sinhhoatchunhiem')
+                || str_contains($courseText, 'shcn');
+
+            if (! $homeroomKeywordMatched) {
+                return false;
+            }
+
+            // Nếu đã khớp mã SHCN cụ thể hoặc khớp cụm SHCN kèm lớp/giảng viên
+            return ($hcCompact !== '' && str_contains($courseText, $hcCompact))
+                || $classMatched
+                || $lecturerMatched
+                || ($classCompact === '' && $lecCompact === '');
         }
-        $homeroomMatched = $isHomeroom && $homeroomCode !== ''
-            && str_contains($courseText, preg_replace('/[\s\-]/', '', $this->normalizeText($homeroomCode)) ?? '');
 
-        if ($classMatched || $homeroomMatched) {
+        // Lớp học trực tuyến: BẮT BUỘC phải khớp đúng môn học (MLHP hoặc tên môn) nếu lịch có môn học,
+        // tuyệt đối không bốc nhầm link từ môn học khác cùng lớp!
+        $hasSubjectInfo = $subCodeCompact !== '' || strlen($subNameCompact) >= 6;
+        if ($hasSubjectInfo) {
+            if (! $subjectMatched) {
+                return false;
+            }
+
+            // MLHP dạng số dài 8-15 chữ số định danh duy nhất 1 lớp học phần
+            if ($isUniqueMlhp) {
+                return true;
+            }
+
+            // Nếu chỉ khớp mã môn ngắn hoặc tên môn chung -> cần khớp thêm lớp hoặc giảng viên
+            if ($classCompact !== '' || $lecCompact !== '') {
+                return $classMatched || $lecturerMatched;
+            }
+
             return true;
         }
 
-        // Trường hợp khóa học dùng chung cho nhiều lớp nhưng có tên đúng Giảng viên + Mã môn
-        if ($lecturer !== '' && $subjectCode !== '') {
-            $lecCompact = preg_replace('/[\s\-]/', '', $this->normalizeText($lecturer)) ?? '';
-            $subCompact = preg_replace('/[\s\-]/', '', $this->normalizeText($subjectCode)) ?? '';
-            if ($lecCompact !== '' && $subCompact !== '' && str_contains($courseText, $lecCompact) && str_contains($courseText, $subCompact)) {
-                return true;
-            }
+        // Trường hợp lịch không có thông tin môn học -> yêu cầu khớp cả lớp và giảng viên (nếu có đủ)
+        if ($classCompact !== '' && $lecCompact !== '') {
+            return $classMatched && $lecturerMatched;
         }
 
-        return false;
+        return $classMatched || $lecturerMatched;
     }
 
     /**
@@ -1640,6 +1678,7 @@ class SmartMeetLinkFinderService
         bool $isHomeroom,
         string $homeroomCode,
         string $subjectCode,
+        string $subjectName,
         string $class,
         string $lecturer,
         string $department
@@ -1656,10 +1695,10 @@ class SmartMeetLinkFinderService
             if ($lecturer) {
                 $queries[] = trim("$homeroomCode $lecturer");
             }
-            if ($class && $lecturer) {
-                $queries[] = trim("$class $lecturer");
-            }
             $queries[] = trim($homeroomCode);
+            if ($class) {
+                $queries[] = trim("SHCN $class");
+            }
         } else {
             if ($subjectCode && $class && $lecturer && $department) {
                 $queries[] = trim("$subjectCode $class $lecturer $department");
@@ -1670,14 +1709,20 @@ class SmartMeetLinkFinderService
             if ($subjectCode && $class) {
                 $queries[] = trim("$subjectCode $class");
             }
-            if ($class && $lecturer) {
-                $queries[] = trim("$class $lecturer");
+            if ($subjectCode && $lecturer) {
+                $queries[] = trim("$subjectCode $lecturer");
             }
             if ($subjectCode) {
                 $queries[] = trim($subjectCode);
             }
-            if ($class) {
-                $queries[] = trim($class);
+            if ($subjectName && $class) {
+                $queries[] = trim("$subjectName $class");
+            }
+            if ($subjectName && $lecturer && ! $subjectCode) {
+                $queries[] = trim("$subjectName $lecturer");
+            }
+            if (! $subjectCode && ! $subjectName && $class && $lecturer) {
+                $queries[] = trim("$class $lecturer");
             }
         }
 
