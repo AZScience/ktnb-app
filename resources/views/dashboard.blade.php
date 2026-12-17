@@ -637,7 +637,7 @@
                                 @endforelse
                             </div>
                             <div class="px-4 py-2.5 border-t border-gray-100 bg-gray-50/70 flex items-center justify-between text-[11px] text-gray-400">
-                                <span>Hoạt động trong 5 phút gần nhất</span>
+                                <span>Đang mở phiên làm việc (tự động cập nhật khi chưa đăng xuất)</span>
                                 <button
                                     type="button"
                                     @click="onlineModal = false"

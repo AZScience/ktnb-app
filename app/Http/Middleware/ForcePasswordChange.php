@@ -12,6 +12,7 @@ class ForcePasswordChange
     private array $exceptRouteNames = [
         'password.force',
         'password.force.update',
+        'presence.heartbeat',
         'logout',
     ];
 
