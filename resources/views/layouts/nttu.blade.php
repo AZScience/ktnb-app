@@ -151,6 +151,33 @@
             setTimeout(pingWebCron, 6000);
             setInterval(pingWebCron, INTERVAL);
         })();
+
+        // Heartbeat giữ trạng thái "Đang online" chính xác khi nhân viên mở tab làm việc
+        (function () {
+            const HB_KEY = 'nttu_presence_last_ping';
+            const HB_INTERVAL = 90 * 1000;
+            const HB_MIN_GAP = 75 * 1000;
+            function sendPresenceHeartbeat(force = false) {
+                if (document.visibilityState === 'hidden') return;
+                const last = parseInt(localStorage.getItem(HB_KEY) || '0', 10);
+                const now = Date.now();
+                if (!force && now - last < HB_MIN_GAP) return;
+                localStorage.setItem(HB_KEY, String(now));
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch('/presence/heartbeat', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    keepalive: true,
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                }).catch(() => {});
+            }
+            setInterval(() => sendPresenceHeartbeat(false), HB_INTERVAL);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    sendPresenceHeartbeat(false);
+                }
+            });
+        })();
     </script>
     @endauth
 

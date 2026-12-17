@@ -100,9 +100,30 @@ class DashboardController extends Controller
             }
         });
 
+        $onlineThreshold = now()->subMinutes(10);
+
+        $activeVisitUserIds = [];
+        try {
+            $activeVisitUserIds = SiteVisit::query()
+                ->whereNotNull('user_id')
+                ->where('last_activity_at', '>=', $onlineThreshold)
+                ->distinct()
+                ->pluck('user_id')
+                ->all();
+        } catch (\Throwable) {
+            $activeVisitUserIds = [];
+        }
+
         $onlineUsers = User::query()
-            ->whereNotNull('last_seen_at')
-            ->where('last_seen_at', '>=', now()->subMinutes(5))
+            ->where(function ($query) use ($onlineThreshold, $activeVisitUserIds) {
+                $query->where(function ($sub) use ($onlineThreshold) {
+                    $sub->whereNotNull('last_seen_at')
+                        ->where('last_seen_at', '>=', $onlineThreshold);
+                });
+                if (! empty($activeVisitUserIds)) {
+                    $query->orWhereIn('id', $activeVisitUserIds);
+                }
+            })
             ->orderByDesc('last_seen_at')
             ->get(['id', 'name', 'email', 'last_seen_at']);
 

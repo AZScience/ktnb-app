@@ -42,6 +42,10 @@ class TrackUserVisit
 
     private function shouldTrackPageVisit(Request $request): bool
     {
+        if ($request->is('presence/heartbeat')) {
+            return true;
+        }
+
         if (! $request->isMethod('GET')) {
             return false;
         }

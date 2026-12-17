@@ -67,6 +67,10 @@ Route::post('/lecturer-portal', [LecturerPortalController::class, 'submit'])->na
 
 Route::redirect('/', '/dashboard');
 
+Route::middleware(['auth'])->post('/presence/heartbeat', function () {
+    return response()->noContent();
+})->name('presence.heartbeat');
+
 Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/schedule-lookup', [DashboardController::class, 'scheduleLookup'])->name('dashboard.schedule-lookup');
