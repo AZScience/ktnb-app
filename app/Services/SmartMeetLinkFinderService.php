@@ -14,7 +14,15 @@ class SmartMeetLinkFinderService
 {
     private const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbweR0p-OLIZ6gy2Gb_xcv3PGZnIHKSD1RubNU_WKWZRj_fMNj-v0cT00OxotjN1J64d/exec';
 
-    private const LEGACY_GAS_URL = 'https://script.google.com/macros/s/AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM/exec';
+    /**
+     * Các deployment ID Google Apps Script phiên bản cũ (trả kết quả kém chính xác / không bóc HTML) — luôn bỏ qua.
+     *
+     * @var array<int, string>
+     */
+    private const LEGACY_GAS_IDS = [
+        'AKfycbw77uNuc7eaLFp_6gB7YLhiycfizYjSgbuAPf5nnYSX_H3ZoakjlklmVUzi8kshL9KM',
+        'AKfycbwyueknfK7TtzzbdSTF_6s-e-DRsHrwTz-kH0Wc65Tc9Rz3JMmiU8oKQPFduoaQEAi5',
+    ];
 
     /** @var array<string, Client> */
     private array $lcmsClients = [];
@@ -55,11 +63,14 @@ class SmartMeetLinkFinderService
      */
     public function findFromEmail(array $context): array
     {
-        $configuredGasUrl = trim((string) SystemParameter::where('key', 'gasEmailUrl')->value('value'));
-        $gasUrl = ($configuredGasUrl !== '' && $configuredGasUrl !== self::LEGACY_GAS_URL)
-            ? $configuredGasUrl
-            : self::DEFAULT_GAS_URL;
+        // Luôn sử dụng URL Google Apps Script v2 mới nhất (tránh bị giá trị gasEmailUrl cũ trong DB kéo về bản cũ)
+        $gasUrl = self::DEFAULT_GAS_URL;
         $gasError = null;
+
+        // Chuẩn hóa chuỗi tiết học (vd: "12 → 16", "12 -> 16", "12 – 16" -> "12-16")
+        $rawPeriod = trim((string) ($context['period'] ?? ''));
+        $normalizedPeriod = preg_replace('/\s*(?:->|→|–|—|-)\s*/u', '-', $rawPeriod) ?? $rawPeriod;
+        $context['period'] = $normalizedPeriod;
 
         $resolvedEmails = $this->resolveLecturerEmails($context);
         $dbEmails = $resolvedEmails['db'];
