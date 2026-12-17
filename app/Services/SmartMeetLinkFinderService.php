@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Lecturer;
 use App\Models\SystemParameter;
 use DOMDocument;
 use DOMElement;
@@ -17,6 +18,12 @@ class SmartMeetLinkFinderService
 
     /** @var array<string, Client> */
     private array $lcmsClients = [];
+
+    /** @var array<string, array<int, string>> */
+    private array $lecturerEmailCache = [];
+
+    /** @var array<int, array{id: string, name_norm: string, dept_norm: string, emails: array<int, string>}>|null */
+    private ?array $lecturerDirectory = null;
 
     /**
      * Những đường dẫn không phải phòng họp Google Meet thực tế.
@@ -54,25 +61,124 @@ class SmartMeetLinkFinderService
             : self::DEFAULT_GAS_URL;
         $gasError = null;
 
+        $resolvedEmails = $this->resolveLecturerEmails($context);
+        $dbEmails = $resolvedEmails['db'];
+        $inferredEmails = $resolvedEmails['inferred'];
+        $allLecturerEmails = array_values(array_unique(array_merge($dbEmails, $inferredEmails)));
+        $context['lecturer_emails'] = $allLecturerEmails;
+        $primaryLecturerEmail = $dbEmails[0] ?? ($inferredEmails[0] ?? '');
+
+        $basePayload = [
+            'room' => (string) ($context['room'] ?? ''),
+            'class' => (string) ($context['class'] ?? ''),
+            'lecturer' => (string) ($context['lecturer'] ?? ''),
+            'lecturer_email' => $primaryLecturerEmail,
+            'period' => (string) ($context['period'] ?? ''),
+            'subject' => (string) ($context['subject'] ?? ''),
+            'content' => (string) ($context['content'] ?? ''),
+            'is_homeroom' => (bool) ($context['is_homeroom'] ?? false),
+            'smart_html' => true,
+            'include_html_links' => true,
+        ];
+
+        $allCandidates = [];
+
+        // Lần 1: tìm theo ngữ cảnh chuẩn (tên GV, lớp, môn học, phòng + kèm lecturer_email)
+        $firstRes = $this->queryGasEmail($gasUrl, $basePayload, $context, 0);
+        $allCandidates = array_merge($allCandidates, $firstRes['candidates']);
+        if ($firstRes['error'] !== null) {
+            $gasError = $firstRes['error'];
+        }
+
+        $bestSoFar = $this->pickBestCandidate($allCandidates);
+
+        // Lần 2: nếu chưa tìm thấy link hoặc độ khớp chưa cao (< 80), tìm trực tiếp theo Email Giảng viên
+        // (bắt các email mời họp Google Meet dạng "Happening now: nmnbao@ntt.edu.vn is inviting you to a video call" với nút JOIN CALL)
+        if ($bestSoFar === null || (int) $bestSoFar['score'] < 80) {
+            $emailAttempts = array_slice($dbEmails, 0, 2);
+            if (empty($emailAttempts) && ! empty($inferredEmails)) {
+                $emailAttempts = array_slice($inferredEmails, 0, 1);
+            }
+
+            $attemptIndex = 1;
+            foreach ($emailAttempts as $emailAddr) {
+                $emailPayload = array_merge($basePayload, [
+                    'lecturer' => $emailAddr,
+                    'lecturer_email' => $emailAddr,
+                ]);
+                $emailRes = $this->queryGasEmail($gasUrl, $emailPayload, $context, $attemptIndex * 200);
+                $attemptIndex++;
+
+                if (! empty($emailRes['candidates'])) {
+                    $allCandidates = array_merge($allCandidates, $emailRes['candidates']);
+                    $bestSoFar = $this->pickBestCandidate($allCandidates);
+                    if ($bestSoFar !== null && (int) $bestSoFar['score'] >= 80) {
+                        break;
+                    }
+                } elseif ($emailRes['error'] !== null && $gasError === null) {
+                    $gasError = $emailRes['error'];
+                }
+            }
+
+            // Nếu đã thử email từ DB mà vẫn chưa ra link, thử thêm email suy luận theo quy ước NTTU (nếu khác email DB)
+            if ($this->pickBestCandidate($allCandidates) === null && ! empty($dbEmails) && ! empty($inferredEmails)) {
+                $fallbackEmail = $inferredEmails[0];
+                $fallbackPayload = array_merge($basePayload, [
+                    'lecturer' => $fallbackEmail,
+                    'lecturer_email' => $fallbackEmail,
+                ]);
+                $fallbackRes = $this->queryGasEmail($gasUrl, $fallbackPayload, $context, 800);
+                if (! empty($fallbackRes['candidates'])) {
+                    $allCandidates = array_merge($allCandidates, $fallbackRes['candidates']);
+                }
+            }
+        }
+
+        $best = $this->pickBestCandidate($allCandidates);
+        if ($best !== null) {
+            return [
+                'link' => $best['url'],
+                'score' => max(1, (int) $best['score']),
+                'matched_label' => $best['label'] ?: null,
+                'error' => null,
+            ];
+        }
+
+        // Fallback thông minh: quét trực tiếp HTML email qua IMAP (bắt nút JOIN CALL / link ẩn trong thẻ <a> hoặc hình)
+        $imapResult = $this->findFromImapHtml($context);
+        if (! empty($imapResult['link'])) {
+            return $imapResult;
+        }
+
+        return [
+            'link' => null,
+            'score' => 0,
+            'matched_label' => null,
+            'error' => $gasError ?: 'Không tìm thấy Link Google Meet nào từ Email khớp với tiêu chí.',
+        ];
+    }
+
+    /**
+     * Gọi Google Apps Script tìm link Meet từ Gmail và bóc tách ứng viên từ JSON/HTML trả về.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $context
+     * @return array{candidates: array<int, array{url: string, label: string, score: int, order: int}>, error: ?string}
+     */
+    private function queryGasEmail(string $gasUrl, array $payload, array $context, int $baseOrder = 0): array
+    {
+        $candidates = [];
+        $error = null;
+
         try {
             $ch = curl_init($gasUrl);
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
-                CURLOPT_POSTFIELDS => json_encode([
-                    'room' => (string) ($context['room'] ?? ''),
-                    'class' => (string) ($context['class'] ?? ''),
-                    'lecturer' => (string) ($context['lecturer'] ?? ''),
-                    'period' => (string) ($context['period'] ?? ''),
-                    'subject' => (string) ($context['subject'] ?? ''),
-                    'content' => (string) ($context['content'] ?? ''),
-                    'is_homeroom' => (bool) ($context['is_homeroom'] ?? false),
-                    'smart_html' => true,
-                    'include_html_links' => true,
-                ]),
+                CURLOPT_POSTFIELDS => json_encode($payload),
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
                 CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_TIMEOUT => 40,
+                CURLOPT_TIMEOUT => 30,
                 CURLOPT_SSL_VERIFYPEER => false,
             ]);
             $response = curl_exec($ch);
@@ -81,8 +187,6 @@ class SmartMeetLinkFinderService
             if ($response) {
                 $gasData = json_decode($response, true);
                 if (is_array($gasData)) {
-                    $candidates = [];
-
                     if (! empty($gasData['link']) && is_string($gasData['link'])) {
                         $resolved = $this->extractMeetUrlFromAnyString($gasData['link']);
                         if ($resolved !== null) {
@@ -90,17 +194,17 @@ class SmartMeetLinkFinderService
                                 'url' => $resolved,
                                 'label' => (string) ($gasData['label'] ?? $gasData['subject'] ?? 'Email'),
                                 'score' => (int) ($gasData['score'] ?? 20),
-                                'order' => 1,
+                                'order' => $baseOrder + 1,
                             ];
                         }
                     }
 
-                    // Nếu GAS trả về kèm HTML hoặc danh sách ứng viên, phân tích thông minh (kể cả nút JOIN CALL)
+                    // Nếu GAS trả về kèm HTML hoặc danh sách ứng viên, phân tích thông minh (kể cả nút JOIN CALL / ảnh gắn link)
                     if (! empty($gasData['html']) && is_string($gasData['html'])) {
                         $htmlCandidates = $this->extractMeetCandidatesFromHtml(
                             $gasData['html'],
                             $context,
-                            10,
+                            $baseOrder + 10,
                             (string) ($gasData['email_subject'] ?? '')
                         );
                         $candidates = array_merge($candidates, $htmlCandidates);
@@ -118,43 +222,200 @@ class SmartMeetLinkFinderService
                                 'url' => $resolved,
                                 'label' => $label,
                                 'score' => $this->scoreCandidate($label, '', $context, true),
-                                'order' => 100 + $idx,
+                                'order' => $baseOrder + 100 + $idx,
                             ];
                         }
                     }
 
-                    $best = $this->pickBestCandidate($candidates);
-                    if ($best !== null) {
-                        return [
-                            'link' => $best['url'],
-                            'score' => max(1, (int) $best['score']),
-                            'matched_label' => $best['label'] ?: null,
-                            'error' => null,
-                        ];
-                    }
-
-                    if (! empty($gasData['error']) && is_string($gasData['error'])) {
-                        $gasError = $gasData['error'];
+                    if (empty($candidates) && ! empty($gasData['error']) && is_string($gasData['error'])) {
+                        $error = $gasData['error'];
                     }
                 }
             }
         } catch (\Throwable $e) {
             Log::warning('GAS Email Meet link lookup failed: '.$e->getMessage());
-            $gasError = 'Không thể kết nối đến dịch vụ email.';
-        }
-
-        // Fallback thông minh: quét trực tiếp HTML email qua IMAP (bắt nút JOIN CALL / link ẩn trong thẻ <a>)
-        $imapResult = $this->findFromImapHtml($context);
-        if (! empty($imapResult['link'])) {
-            return $imapResult;
+            $error = 'Không thể kết nối đến dịch vụ email.';
         }
 
         return [
-            'link' => null,
-            'score' => 0,
-            'matched_label' => null,
-            'error' => $gasError ?: 'Không tìm thấy Link Google Meet nào từ Email khớp với tiêu chí.',
+            'candidates' => $candidates,
+            'error' => $error,
         ];
+    }
+
+    /**
+     * Xác định danh sách email của Giảng viên:
+     * - 'db': email truyền sẵn hoặc tra từ bảng lecturers (khớp theo mã GV hoặc họ tên/đơn vị)
+     * - 'inferred': email suy luận theo quy ước NTTU (<chữ cái đầu họ đệm><tên>@ntt.edu.vn)
+     *
+     * @param  array<string, mixed>  $context
+     * @return array{db: array<int, string>, inferred: array<int, string>}
+     */
+    private function resolveLecturerEmails(array $context): array
+    {
+        $dbEmails = [];
+
+        $explicitEmail = trim((string) ($context['lecturer_email'] ?? ''));
+        if ($explicitEmail !== '') {
+            foreach ($this->extractEmailsFromString($explicitEmail) as $e) {
+                $dbEmails[] = $e;
+            }
+        }
+
+        $lecturerRaw = trim((string) ($context['lecturer'] ?? ''));
+        if ($lecturerRaw !== '' && str_contains($lecturerRaw, '@')) {
+            foreach ($this->extractEmailsFromString($lecturerRaw) as $e) {
+                $dbEmails[] = $e;
+            }
+        }
+
+        $lecturerId = trim((string) ($context['lecturer_id'] ?? ''));
+        $department = trim((string) ($context['department'] ?? ''));
+        $cleanName = $this->stripLecturerTitles($lecturerRaw);
+        $cacheKey = mb_strtolower($lecturerId.'|'.$cleanName.'|'.$department, 'UTF-8');
+
+        if ($lecturerId !== '' || $cleanName !== '') {
+            if (! array_key_exists($cacheKey, $this->lecturerEmailCache)) {
+                $this->lecturerEmailCache[$cacheKey] = $this->lookupLecturerEmailsInDb($lecturerId, $cleanName, $department);
+            }
+            $dbEmails = array_merge($dbEmails, $this->lecturerEmailCache[$cacheKey]);
+        }
+
+        $dbEmails = array_values(array_unique($dbEmails));
+
+        $inferredEmails = [];
+        if ($cleanName !== '' && ! str_contains($cleanName, '@')) {
+            $guessed = $this->inferNttuEmailFromName($cleanName);
+            if ($guessed !== null && ! in_array($guessed, $dbEmails, true)) {
+                $inferredEmails[] = $guessed;
+            }
+        }
+
+        return [
+            'db' => $dbEmails,
+            'inferred' => $inferredEmails,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function lookupLecturerEmailsInDb(string $lecturerId, string $cleanName, string $department): array
+    {
+        try {
+            if ($this->lecturerDirectory === null) {
+                $this->lecturerDirectory = [];
+                $rows = Lecturer::query()
+                    ->whereNotNull('email')
+                    ->where('email', '!=', '')
+                    ->get(['id', 'name', 'department', 'email']);
+
+                foreach ($rows as $row) {
+                    $emails = $this->extractEmailsFromString((string) $row->email);
+                    if (empty($emails)) {
+                        continue;
+                    }
+                    $this->lecturerDirectory[] = [
+                        'id' => mb_strtolower(trim((string) $row->id), 'UTF-8'),
+                        'name_norm' => $this->normalizeText($this->stripLecturerTitles((string) $row->name)),
+                        'dept_norm' => $this->normalizeText((string) ($row->department ?? '')),
+                        'emails' => $emails,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::debug('Lecturer email lookup skipped: '.$e->getMessage());
+
+            return [];
+        }
+
+        $idLower = mb_strtolower($lecturerId, 'UTF-8');
+        $nameNorm = $this->normalizeText($cleanName);
+        $deptNorm = $this->normalizeText($department);
+
+        $exactWithDept = [];
+        $exactMatches = [];
+        $partialMatches = [];
+
+        foreach ($this->lecturerDirectory as $entry) {
+            if ($idLower !== '' && $entry['id'] === $idLower) {
+                return $entry['emails'];
+            }
+            if ($nameNorm === '' || $entry['name_norm'] === '') {
+                continue;
+            }
+            if ($entry['name_norm'] === $nameNorm) {
+                if ($deptNorm !== '' && $entry['dept_norm'] !== '' && (str_contains($entry['dept_norm'], $deptNorm) || str_contains($deptNorm, $entry['dept_norm']))) {
+                    $exactWithDept = array_merge($exactWithDept, $entry['emails']);
+                } else {
+                    $exactMatches = array_merge($exactMatches, $entry['emails']);
+                }
+            } elseif (strlen($nameNorm) >= 6 && (str_contains($entry['name_norm'], $nameNorm) || str_contains($nameNorm, $entry['name_norm']))) {
+                $partialMatches = array_merge($partialMatches, $entry['emails']);
+            }
+        }
+
+        if (! empty($exactWithDept)) {
+            return array_values(array_unique($exactWithDept));
+        }
+        if (! empty($exactMatches)) {
+            return array_values(array_unique($exactMatches));
+        }
+
+        return array_values(array_unique($partialMatches));
+    }
+
+    private function stripLecturerTitles(string $name): string
+    {
+        $name = trim($name);
+        if ($name === '') {
+            return '';
+        }
+        // Bỏ mã GV trong ngoặc nếu có, vd: "Nguyễn Minh Ngọc Bảo (NTT-01234)"
+        $name = (string) preg_replace('/\s*\([^)]*\)\s*/u', ' ', $name);
+        // Bỏ học hàm / học vị / danh xưng đứng đầu
+        $name = (string) preg_replace('/^(?:pgs\.?\s*ts\.?|gs\.?\s*ts\.?|ts\.?\s*bs\.?|ths\.?\s*bs\.?|pgs\.?|gs\.?|ts\.?|ths\.?|cn\.?|ks\.?|bs\.?|gv\.?|cô|thầy|mr\.?|ms\.?|mrs\.?|dr\.?)\s+/iu', '', $name);
+
+        return trim((string) preg_replace('/\s+/u', ' ', $name));
+    }
+
+    /**
+     * Suy luận email theo quy ước NTTU: chữ cái đầu họ + đệm + tên viết liền không dấu @ntt.edu.vn
+     * Ví dụ: "Nguyễn Minh Ngọc Bảo" -> "nmnbao@ntt.edu.vn".
+     */
+    private function inferNttuEmailFromName(string $name): ?string
+    {
+        $norm = $this->normalizeText($name);
+        $norm = trim((string) preg_replace('/[^a-z\s]/', ' ', $norm));
+        $parts = array_values(array_filter(explode(' ', $norm)));
+        if (count($parts) < 2) {
+            return null;
+        }
+
+        $givenName = array_pop($parts);
+        $initials = '';
+        foreach ($parts as $p) {
+            $initials .= $p[0];
+        }
+
+        $local = $initials.$givenName;
+        if (strlen($local) < 3) {
+            return null;
+        }
+
+        return $local.'@ntt.edu.vn';
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function extractEmailsFromString(string $raw): array
+    {
+        if (preg_match_all('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $raw, $matches)) {
+            return array_values(array_unique(array_map('strtolower', $matches[0])));
+        }
+
+        return [];
     }
 
     /**
@@ -864,21 +1125,25 @@ class SmartMeetLinkFinderService
 
         try {
             $sinceDate = date('d-M-Y', strtotime('-14 days'));
-            $searchTerms = array_values(array_filter(array_unique([
-                trim((string) ($context['class'] ?? '')),
-                $this->extractHomeroomCode(
-                    (string) ($context['room'] ?? ''),
-                    (string) ($context['subject'] ?? ''),
-                    (string) ($context['content'] ?? ''),
-                    $this->extractSubjectCode((string) ($context['subject'] ?? ''))
-                ),
-                $this->extractSubjectCode((string) ($context['subject'] ?? '')),
-                trim((string) ($context['lecturer'] ?? '')),
-            ])));
+            $lecturerEmails = is_array($context['lecturer_emails'] ?? null) ? $context['lecturer_emails'] : [];
+            $searchTerms = array_values(array_filter(array_unique(array_merge(
+                $lecturerEmails,
+                [
+                    trim((string) ($context['class'] ?? '')),
+                    $this->extractHomeroomCode(
+                        (string) ($context['room'] ?? ''),
+                        (string) ($context['subject'] ?? ''),
+                        (string) ($context['content'] ?? ''),
+                        $this->extractSubjectCode((string) ($context['subject'] ?? ''))
+                    ),
+                    $this->extractSubjectCode((string) ($context['subject'] ?? '')),
+                    trim((string) ($context['lecturer'] ?? '')),
+                ]
+            ))));
 
             $matchedMsgNums = [];
             foreach ($searchTerms as $term) {
-                $asciiTerm = preg_replace('/[^A-Za-z0-9\s\-]/', '', $this->normalizeText($term));
+                $asciiTerm = preg_replace('/[^A-Za-z0-9\s\-@._]/', '', $this->normalizeText($term));
                 $asciiTerm = trim((string) $asciiTerm);
                 if (strlen($asciiTerm) < 3) {
                     continue;
@@ -1021,6 +1286,44 @@ class SmartMeetLinkFinderService
                         $score += 45;
                     }
                 }
+            }
+        }
+
+        $lecturerEmails = is_array($context['lecturer_emails'] ?? null) ? $context['lecturer_emails'] : [];
+        if (! empty($lecturerEmails)) {
+            $emailMatched = false;
+            foreach ($lecturerEmails as $lecEmail) {
+                $emailNorm = mb_strtolower(trim((string) $lecEmail), 'UTF-8');
+                if ($emailNorm === '') {
+                    continue;
+                }
+                if (str_contains($labelNorm, $emailNorm)) {
+                    $score += 140;
+                    $emailMatched = true;
+                    break;
+                }
+                if (str_contains($combinedNorm, $emailNorm)) {
+                    $score += 110;
+                    $emailMatched = true;
+                    break;
+                }
+                $localPart = strstr($emailNorm, '@', true);
+                if (is_string($localPart) && strlen($localPart) >= 4) {
+                    if (str_contains($labelNorm, $localPart)) {
+                        $score += 95;
+                        $emailMatched = true;
+                        break;
+                    }
+                    if (str_contains($combinedNorm, $localPart)) {
+                        $score += 70;
+                        $emailMatched = true;
+                        break;
+                    }
+                }
+            }
+            if ($emailMatched) {
+                // Đảm bảo ưu tiên email có nút mời họp Google Meet của đúng giảng viên
+                $score += 10;
             }
         }
 
@@ -1293,9 +1596,11 @@ class SmartMeetLinkFinderService
             }
         }
         foreach ($node->getElementsByTagName('img') as $img) {
-            $alt = trim((string) $img->getAttribute('alt'));
-            if ($alt !== '' && ! in_array($alt, $parts, true)) {
-                $parts[] = $alt;
+            foreach (['alt', 'title'] as $imgAttr) {
+                $imgVal = trim((string) $img->getAttribute($imgAttr));
+                if ($imgVal !== '' && ! in_array($imgVal, $parts, true)) {
+                    $parts[] = $imgVal;
+                }
             }
         }
 

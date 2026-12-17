@@ -660,6 +660,8 @@ BLADE;
             'room' => $room,
             'class' => $class,
             'lecturer' => $lecturer,
+            'lecturer_id' => trim((string) $request->input('lecturer_id', '')),
+            'lecturer_email' => trim((string) $request->input('lecturer_email', '')),
             'period' => $period,
             'subject' => $subject,
             'content' => $content,
