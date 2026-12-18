@@ -554,7 +554,9 @@ class AutomationService
                 if (empty($targetIds) && ! DailySchedule::itemMatchesModule($row, 'online')) {
                     return false;
                 }
-                if (! $overwrite && trim((string) $row->incident_detail) !== '') {
+                $currentDetail = trim((string) $row->incident_detail);
+                $isPendingSvtx = $currentDetail !== '' && stripos($currentDetail, 'Chưa chấm trên SVTX') !== false;
+                if (! $overwrite && $currentDetail !== '' && ! $isPendingSvtx) {
                     return false;
                 }
 
