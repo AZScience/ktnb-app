@@ -677,8 +677,13 @@ class SvtxLmsService
         $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
         $actionName = trim($actionName) !== '' ? trim($actionName) : 'audit';
 
-        // Thử lần lượt các chuẩn gọi modal action của Filament (v4 mountAction có/không có table, v3 mountTableAction)
+        // Thử lần lượt các chuẩn gọi modal action của Filament (v4 mountAction với []/{} và v3 mountTableAction)
         $callAttempts = [
+            [
+                'path' => '',
+                'method' => 'mountAction',
+                'params' => [$actionName, [], ['recordKey' => $recordKey, 'table' => true]],
+            ],
             [
                 'path' => '',
                 'method' => 'mountAction',
@@ -688,11 +693,6 @@ class SvtxLmsService
                 'path' => '',
                 'method' => 'mountTableAction',
                 'params' => [$actionName, $recordKey],
-            ],
-            [
-                'path' => '',
-                'method' => 'mountAction',
-                'params' => [$actionName, (object) [], ['recordKey' => $recordKey]],
             ],
         ];
 
@@ -731,8 +731,7 @@ class SvtxLmsService
                 $newSnap = is_array($candidateSnap) ? $candidateSnap : [];
                 $hasAuditForm = $modalHtml !== '' && (
                     str_contains($modalHtml, 'Kết quả chấm')
-                    || str_contains($modalHtml, 'Loại thiếu sót')
-                    || (str_contains($modalHtml, 'type="radio"') && str_contains($modalHtml, 'type="checkbox"'))
+                    || (str_contains($modalHtml, 'type="radio"') && str_contains($modalHtml, '<textarea'))
                 );
                 if ($hasAuditForm) {
                     break;
@@ -811,14 +810,22 @@ class SvtxLmsService
      */
     private function findAuditFormData(array $data, int $depth = 0): array
     {
-        if ($depth > 6) {
+        if ($depth > 8) {
             return [];
         }
 
-        foreach (['result', 'deficiency_type_ids', 'deficiency_types', 'deficiency_note', 'loai_thieu_sot'] as $markerKey) {
+        // Bỏ qua tableFilters (vì tableFilters cũng có key 'result' dạng ['value' => null])
+        if (isset($data['org_unit_id']) || isset($data['live_state'])) {
+            return [];
+        }
+
+        foreach (['deficiency_type_ids', 'deficiency_types', 'deficiency_note', 'loai_thieu_sot'] as $markerKey) {
             if (array_key_exists($markerKey, $data)) {
                 return $data;
             }
+        }
+        if (array_key_exists('result', $data) && (is_scalar($data['result']) || $data['result'] === null)) {
+            return $data;
         }
 
         // Ưu tiên tìm trong các nhánh mounted* trước
@@ -831,7 +838,10 @@ class SvtxLmsService
             }
         }
 
-        foreach ($data as $val) {
+        foreach ($data as $k => $val) {
+            if ($k === 'tableFilters' || $k === 'tableColumns') {
+                continue;
+            }
             if (is_array($val)) {
                 $found = $this->findAuditFormData($val, $depth + 1);
                 if (! empty($found)) {
@@ -932,10 +942,10 @@ class SvtxLmsService
                     $labelMap[$val] = $lbl;
                 }
 
-                // Đọc tên field từ wire:model*, x-model*, hoặc name
+                // Đọc tên field từ wire:model*, x-model*, hoặc name (dùng nodeName để giữ nguyên prefix wire:)
                 foreach ($cb->attributes as $attr) {
-                    $attrName = strtolower($attr->name);
-                    if (str_starts_with($attrName, 'wire:model') || str_starts_with($attrName, 'x-model') || $attrName === 'name') {
+                    $attrName = strtolower((string) $attr->nodeName);
+                    if (str_starts_with($attrName, 'wire:model') || str_starts_with($attrName, 'x-model') || $attrName === 'model' || $attrName === 'name') {
                         $attrVal = trim((string) $attr->value);
                         $attrVal = preg_replace('/\[\]$/', '', $attrVal) ?? $attrVal;
                         $parts = explode('.', $attrVal);
