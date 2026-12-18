@@ -593,9 +593,13 @@ class AutomationService
             ]);
 
             $detailText = trim((string) ($res['detail_text'] ?? $res['detail'] ?? ''));
-            if ((! empty($res['success']) || ! empty($res['ok'])) && $detailText !== '') {
+            $isUnscoredOnSvtx = $detailText === '' || stripos($detailText, 'Chưa chấm trên SVTX') !== false;
+            $meetLink = trim((string) ($res['google_meet'] ?? $res['meet_link'] ?? ''));
+
+            if ((! empty($res['success']) || ! empty($res['ok'])) && ! $isUnscoredOnSvtx) {
+                // Chỉ điền thông tin tham khảo từ SVTX, KHÔNG tự gán recognition_date / employee
+                // để không tự động chuyển lớp sang trạng thái "Đã ghi nhận".
                 $row->incident_detail = $detailText;
-                $meetLink = trim((string) ($res['google_meet'] ?? $res['meet_link'] ?? ''));
                 if ($meetLink !== '') {
                     if (trim((string) $row->meeting_link) === '') {
                         $row->meeting_link = $meetLink;
@@ -607,15 +611,28 @@ class AutomationService
                         $row->note = $existingNote.' '.$meetLink;
                     }
                 }
-                if (trim((string) $row->recognition_date) === '') {
-                    $row->recognition_date = $rowDate;
-                }
-                if (trim((string) $row->employee) === '') {
-                    $row->employee = 'Tự động (SVTX)';
-                }
                 $row->save();
                 $updated++;
             } else {
+                // Nếu lớp chưa chấm trên SVTX nhưng có link Meet thì chỉ cập nhật link, không đánh dấu đã đồng bộ/ghi nhận
+                if ($meetLink !== '') {
+                    $changed = false;
+                    if (trim((string) $row->meeting_link) === '') {
+                        $row->meeting_link = $meetLink;
+                        $changed = true;
+                    }
+                    $existingNote = trim((string) ($row->note ?? ''));
+                    if ($existingNote === '') {
+                        $row->note = $meetLink;
+                        $changed = true;
+                    } elseif (! str_contains($existingNote, $meetLink)) {
+                        $row->note = $existingNote.' '.$meetLink;
+                        $changed = true;
+                    }
+                    if ($changed) {
+                        $row->save();
+                    }
+                }
                 $failed++;
             }
         }
