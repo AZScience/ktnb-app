@@ -33,6 +33,7 @@ use App\Http\Controllers\OnlineClassController;
 use App\Http\Controllers\PermissionSettingsController;
 use App\Http\Controllers\PetitionController;
 use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\ScheduleReminderController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SystemParameterController;
 use App\Http\Controllers\PositionController;
@@ -70,6 +71,14 @@ Route::redirect('/', '/dashboard');
 Route::middleware(['auth'])->post('/presence/heartbeat', function () {
     return response()->noContent();
 })->name('presence.heartbeat');
+
+Route::middleware(['auth'])->prefix('schedule-reminders')->name('schedule-reminders.')->group(function () {
+    Route::get('/', [ScheduleReminderController::class, 'index'])->name('index');
+    Route::get('/due', [ScheduleReminderController::class, 'due'])->name('due');
+    Route::post('/', [ScheduleReminderController::class, 'store'])->name('store');
+    Route::post('/{id}/snooze', [ScheduleReminderController::class, 'snooze'])->whereNumber('id')->name('snooze');
+    Route::delete('/{identifier}', [ScheduleReminderController::class, 'destroy'])->name('destroy');
+});
 
 Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

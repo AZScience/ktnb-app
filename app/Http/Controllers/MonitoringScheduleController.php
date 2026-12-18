@@ -7,6 +7,7 @@ use App\Models\DailySchedule;
 use App\Models\Employee;
 use App\Models\IncidentCategory;
 use App\Models\Recognition;
+use App\Models\ScheduleReminder;
 use App\Models\UserSetting;
 use App\Services\ActivityLogService;
 use App\Services\EvidenceStorageService;
@@ -16,6 +17,7 @@ use App\Services\ScheduleLocationService;
 use App\Services\ScheduleMasterDataService;
 use App\Services\ScheduleRoomChecklistExportService;
 use App\Services\SvtxLmsService;
+use App\Services\SystemParameterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -200,6 +202,8 @@ class MonitoringScheduleController extends Controller
             'employee' => $data['employee'] ?? $this->employeeDefault(),
             'recognition_date' => $data['recognition_date'] ?? date('d/m/Y'),
         ]);
+
+        ScheduleReminder::markCompletedForSchedule($schedule->id);
 
         $this->activityLog->log(
             'Ghi nhận giám sát',
@@ -455,6 +459,7 @@ class MonitoringScheduleController extends Controller
             'incidentCategoriesByModule' => $this->allIncidentCategoriesByModule(),
             'masterData' => $this->masterDataService->all(),
             'employeeDefault' => $this->employeeDefault(),
+            'periodTimeTable' => app(SystemParameterService::class)->getPeriodTimeTable(),
         ];
 
         if (view()->exists('monitoring.schedules.index')) {

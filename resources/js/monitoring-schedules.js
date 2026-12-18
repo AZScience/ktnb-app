@@ -483,6 +483,13 @@ export function monitoringSchedulesPage(config) {
             config.date || config.todayDate,
         ),
         form: {},
+        periodTimeTable: config.periodTimeTable || {},
+        remindersUrl: config.remindersUrl || '/schedule-reminders',
+        remindersStoreUrl: config.remindersStoreUrl || '/schedule-reminders',
+        remindersDeleteUrl: config.remindersDeleteUrl || '/schedule-reminders/__ID__',
+        remindersBySchedule: {},
+        reminderSaving: false,
+        reminderCustomTime: '',
         columns: moduleColumns,
         columnOrder: moduleColumnOrder,
         columnIconPaths,
@@ -494,6 +501,11 @@ export function monitoringSchedulesPage(config) {
             window.addEventListener('nttu-language-changed', (event) => {
                 this.currentLang = event.detail?.language || getLanguage();
             });
+            this._onRemindersChanged = () => {
+                void this.loadScheduleReminders();
+            };
+            window.addEventListener('nttu-reminders-changed', this._onRemindersChanged);
+            void this.loadScheduleReminders();
             void this.loadFilterPresets();
             this.$watch('modalOpen', (isOpen) => {
                 if (isOpen) {
@@ -516,6 +528,7 @@ export function monitoringSchedulesPage(config) {
                     ? (this.date || this.todayDate)
                     : (this.advancedFilters.date || this.date || this.todayDate);
                 await this.fetchScheduleData(initialDate);
+                this.openRequestedScheduleFromUrl();
                 if (this.uiConfig.advancedDateReloads) {
                     const serverDate = formatFilterDate(this.date);
                     if (serverDate) {
@@ -551,6 +564,175 @@ export function monitoringSchedulesPage(config) {
                 document.removeEventListener('visibilitychange', this._onVisibilitySync);
                 this._onVisibilitySync = null;
             }
+            if (this._onRemindersChanged) {
+                window.removeEventListener('nttu-reminders-changed', this._onRemindersChanged);
+                this._onRemindersChanged = null;
+            }
+        },
+
+        get activeFormReminder() {
+            const id = this.form?.id;
+            return id ? (this.remindersBySchedule[id] || null) : null;
+        },
+
+        get reminderEnabled() {
+            return !!this.activeFormReminder;
+        },
+
+        get periodStartHint() {
+            const periodStr = String(this.form?.period || '');
+            const m = periodStr.match(/\d+/);
+            if (!m) return '';
+            const num = String(parseInt(m[0], 10));
+            const entry = this.periodTimeTable?.[num];
+            if (!entry?.start) return '';
+            return `Tiết ${num} (${entry.start})`;
+        },
+
+        hasActiveReminder(scheduleId) {
+            return !!(scheduleId && this.remindersBySchedule[scheduleId]);
+        },
+
+        reminderTooltip(scheduleId) {
+            const rem = scheduleId ? this.remindersBySchedule[scheduleId] : null;
+            if (!rem) return '';
+            return `Đang bật nhắc kiểm tra lúc ${rem.remind_at_display || rem.remind_at_hm || ''}`;
+        },
+
+        syncReminderCustomTime() {
+            const rem = this.activeFormReminder;
+            if (rem?.remind_at_hm) {
+                this.reminderCustomTime = rem.remind_at_hm;
+                return;
+            }
+            const periodStr = String(this.form?.period || '');
+            const m = periodStr.match(/\d+/);
+            if (m && this.periodTimeTable?.[String(parseInt(m[0], 10))]?.start) {
+                this.reminderCustomTime = this.periodTimeTable[String(parseInt(m[0], 10))].start;
+                return;
+            }
+            this.reminderCustomTime = '';
+        },
+
+        async loadScheduleReminders() {
+            try {
+                const url = `${this.remindersUrl}?module=${encodeURIComponent(this.module)}`;
+                const res = await fetch(url, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                this.remindersBySchedule = (data && typeof data.bySchedule === 'object' && data.bySchedule !== null)
+                    ? data.bySchedule
+                    : {};
+                if (this.modalOpen) {
+                    this.syncReminderCustomTime();
+                }
+            } catch (_) {
+                // ignore network error
+            }
+        },
+
+        async toggleScheduleReminder(checked) {
+            if (!this.form?.id || this.reminderSaving) return;
+            if (checked) {
+                if (typeof window.Notification !== 'undefined' && window.Notification.permission === 'default') {
+                    try {
+                        window.Notification.requestPermission().catch(() => {});
+                    } catch (_) {}
+                }
+                await this.saveScheduleReminder('period_start');
+            } else {
+                await this.removeScheduleReminder(this.form.id);
+            }
+        },
+
+        async saveScheduleReminder(mode = 'period_start', offsetMinutes = null) {
+            if (!this.form?.id || this.reminderSaving) return;
+            this.reminderSaving = true;
+            try {
+                const payload = {
+                    schedule_id: String(this.form.id),
+                    module: this.module,
+                    mode,
+                };
+                if (mode === 'offset_minutes') {
+                    payload.offset_minutes = Number(offsetMinutes || 15);
+                } else if (mode === 'custom') {
+                    if (!this.reminderCustomTime) {
+                        this.reminderSaving = false;
+                        return;
+                    }
+                    payload.custom_time = this.reminderCustomTime;
+                }
+                const res = await fetch(this.remindersStoreUrl, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.reminder) {
+                    throw new Error(data.message || 'Không thể lưu nhắc nhở.');
+                }
+                this.remindersBySchedule = {
+                    ...this.remindersBySchedule,
+                    [this.form.id]: data.reminder,
+                };
+                this.syncReminderCustomTime();
+                this.showToast(data.message || 'Đã bật nhắc kiểm tra sau.', 'success');
+                window.dispatchEvent(new CustomEvent('nttu-reminders-changed'));
+            } catch (e) {
+                this.showToast(e.message || 'Lỗi khi lưu nhắc nhở.', 'error');
+            } finally {
+                this.reminderSaving = false;
+            }
+        },
+
+        async removeScheduleReminder(scheduleId) {
+            if (!scheduleId || this.reminderSaving) return;
+            this.reminderSaving = true;
+            try {
+                const url = this.remindersDeleteUrl.replace('__ID__', encodeURIComponent(scheduleId));
+                const res = await fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                });
+                if (!res.ok) {
+                    throw new Error('Không thể tắt nhắc nhở.');
+                }
+                const next = { ...this.remindersBySchedule };
+                delete next[scheduleId];
+                this.remindersBySchedule = next;
+                this.showToast('Đã tắt nhắc kiểm tra lớp này.', 'success');
+                window.dispatchEvent(new CustomEvent('nttu-reminders-changed'));
+            } catch (e) {
+                this.showToast(e.message || 'Lỗi khi tắt nhắc nhở.', 'error');
+            } finally {
+                this.reminderSaving = false;
+            }
+        },
+
+        openRequestedScheduleFromUrl() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const targetId = params.get('open_schedule');
+                if (!targetId) return;
+                const found = (this.items || []).find((row) => String(row.id) === String(targetId));
+                if (found) {
+                    this.openModal(this.canEdit ? 'edit' : 'view', found);
+                    params.delete('open_schedule');
+                    const qs = params.toString();
+                    const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '');
+                    window.history.replaceState({}, '', cleanUrl);
+                }
+            } catch (_) {}
         },
 
         openAdvancedFilter() {
@@ -2222,6 +2404,7 @@ export function monitoringSchedulesPage(config) {
             }
             this.modalOpen = true;
             this.toast = null;
+            this.syncReminderCustomTime();
             this.$nextTick(() => {
                 this.evidenceOnModalOpen();
                 this.syncIncidentOptionsAndCameraButtons();
@@ -2667,6 +2850,12 @@ export function monitoringSchedulesPage(config) {
                 }
                 this.showToast(data.message, 'success');
                 this.clearLocalNoteDraftSilently();
+                if (data.item?.id && this.remindersBySchedule[data.item.id]) {
+                    const nextRem = { ...this.remindersBySchedule };
+                    delete nextRem[data.item.id];
+                    this.remindersBySchedule = nextRem;
+                    window.dispatchEvent(new CustomEvent('nttu-reminders-changed'));
+                }
                 setTimeout(() => this.closeModal(), 150);
             } catch (e) {
                 this.showToast(e.message, 'error');

@@ -91,7 +91,68 @@ class SystemParameterService
         'autoCleanupEnabled',
         'autoCleanupTime',
         'autoLogRetentionDays',
+        'periodTimeTable',
     ];
+
+    /**
+     * Khung giờ tiết học chuẩn NTTU (Tiết 1 -> Tiết 17).
+     *
+     * @return array<string, array{start: string, end: string}>
+     */
+    public static function defaultPeriodTimeTable(): array
+    {
+        return [
+            '1' => ['start' => '07:00', 'end' => '07:50'],
+            '2' => ['start' => '07:50', 'end' => '08:40'],
+            '3' => ['start' => '08:40', 'end' => '09:25'],
+            '4' => ['start' => '09:35', 'end' => '10:25'],
+            '5' => ['start' => '10:25', 'end' => '11:15'],
+            '6' => ['start' => '11:15', 'end' => '12:05'],
+            '7' => ['start' => '13:00', 'end' => '13:50'],
+            '8' => ['start' => '13:50', 'end' => '14:40'],
+            '9' => ['start' => '14:40', 'end' => '15:25'],
+            '10' => ['start' => '15:35', 'end' => '16:25'],
+            '11' => ['start' => '16:25', 'end' => '17:15'],
+            '12' => ['start' => '17:15', 'end' => '18:05'],
+            '13' => ['start' => '18:15', 'end' => '19:05'],
+            '14' => ['start' => '19:05', 'end' => '19:55'],
+            '15' => ['start' => '20:05', 'end' => '21:00'],
+            '16' => ['start' => '21:00', 'end' => '21:50'],
+            '17' => ['start' => '21:50', 'end' => '22:40'],
+        ];
+    }
+
+    /**
+     * Trả về bảng khung giờ tiết học đã parse (fallback mặc định NTTU cho các tiết thiếu).
+     *
+     * @return array<string, array{start: string, end: string}>
+     */
+    public function getPeriodTimeTable(): array
+    {
+        $defaults = self::defaultPeriodTimeTable();
+        $raw = trim((string) $this->get('periodTimeTable', ''));
+        if ($raw === '') {
+            return $defaults;
+        }
+        $decoded = json_decode($raw, true);
+        if (! is_array($decoded)) {
+            return $defaults;
+        }
+        foreach ($defaults as $num => $slot) {
+            if (isset($decoded[$num]) && is_array($decoded[$num])) {
+                $s = trim((string) ($decoded[$num]['start'] ?? ''));
+                $e = trim((string) ($decoded[$num]['end'] ?? ''));
+                if (preg_match('/^\d{1,2}:\d{2}$/', $s)) {
+                    $defaults[$num]['start'] = str_pad(explode(':', $s)[0], 2, '0', STR_PAD_LEFT).':'.explode(':', $s)[1];
+                }
+                if (preg_match('/^\d{1,2}:\d{2}$/', $e)) {
+                    $defaults[$num]['end'] = str_pad(explode(':', $e)[0], 2, '0', STR_PAD_LEFT).':'.explode(':', $e)[1];
+                }
+            }
+        }
+
+        return $defaults;
+    }
 
     private const IMAGE_KEYS = ['bannerUrl', 'loginImageUrl'];
 
@@ -190,6 +251,7 @@ class SystemParameterService
             'autoCleanupEnabled' => '0',
             'autoCleanupTime' => '03:00',
             'autoLogRetentionDays' => '180',
+            'periodTimeTable' => json_encode(self::defaultPeriodTimeTable(), JSON_UNESCAPED_UNICODE),
         ];
     }
 

@@ -16,5 +16,6 @@
     :incidentCategoriesByModule="$incidentCategoriesByModule ?? []"
     :master-data="$masterData"
     :employee-default="$employeeDefault ?? null"
+    :period-time-table="$periodTimeTable ?? []"
 />
 @endsection

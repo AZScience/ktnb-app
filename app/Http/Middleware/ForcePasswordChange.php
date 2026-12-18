@@ -13,6 +13,7 @@ class ForcePasswordChange
         'password.force',
         'password.force.update',
         'presence.heartbeat',
+        'schedule-reminders.*',
         'logout',
     ];
 

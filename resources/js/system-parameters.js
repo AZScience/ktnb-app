@@ -537,5 +537,60 @@ export function registerSystemParameters(Alpine) {
                 this.showToast('Không thể sao chép tự động, vui lòng bôi đen và copy thủ công.', 'error');
             }
         },
+
+        defaultPeriodTimeTable() {
+            return {
+                '1': { start: '07:00', end: '07:50' },
+                '2': { start: '07:50', end: '08:40' },
+                '3': { start: '08:40', end: '09:25' },
+                '4': { start: '09:35', end: '10:25' },
+                '5': { start: '10:25', end: '11:15' },
+                '6': { start: '11:15', end: '12:05' },
+                '7': { start: '13:00', end: '13:50' },
+                '8': { start: '13:50', end: '14:40' },
+                '9': { start: '14:40', end: '15:25' },
+                '10': { start: '15:35', end: '16:25' },
+                '11': { start: '16:25', end: '17:15' },
+                '12': { start: '17:15', end: '18:05' },
+                '13': { start: '18:15', end: '19:05' },
+                '14': { start: '19:05', end: '19:55' },
+                '15': { start: '20:05', end: '21:00' },
+                '16': { start: '21:00', end: '21:50' },
+                '17': { start: '21:50', end: '22:40' },
+            };
+        },
+
+        parsedPeriodTimeTable() {
+            const defaults = this.defaultPeriodTimeTable();
+            try {
+                const raw = this.localParams.periodTimeTable;
+                const parsed = typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : (raw && typeof raw === 'object' ? raw : {});
+                Object.keys(defaults).forEach((k) => {
+                    if (parsed[k] && typeof parsed[k] === 'object') {
+                        if (parsed[k].start) defaults[k].start = parsed[k].start;
+                        if (parsed[k].end) defaults[k].end = parsed[k].end;
+                    }
+                });
+            } catch (_) {}
+            return defaults;
+        },
+
+        getPeriodTime(periodNum, edge) {
+            const table = this.parsedPeriodTimeTable();
+            return table[String(periodNum)]?.[edge] || '';
+        },
+
+        setPeriodTime(periodNum, edge, value) {
+            const table = this.parsedPeriodTimeTable();
+            const key = String(periodNum);
+            if (!table[key]) table[key] = { start: '', end: '' };
+            table[key][edge] = value || '';
+            this.patchParam('periodTimeTable', JSON.stringify(table));
+        },
+
+        resetPeriodTimeDefaults() {
+            this.patchParam('periodTimeTable', JSON.stringify(this.defaultPeriodTimeTable()));
+            this.showToast('Đã khôi phục khung giờ tiết học chuẩn NTTU. Nhấn "Lưu tất cả thay đổi" để áp dụng.', 'success');
+        },
     }));
 }

@@ -131,6 +131,7 @@
     </div>
 
     @auth
+    <x-schedule-reminder-popup />
     <script>
         (function () {
             const KEY = 'nttu_web_cron_last_ping';

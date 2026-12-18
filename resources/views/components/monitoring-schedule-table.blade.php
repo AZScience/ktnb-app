@@ -1,4 +1,4 @@
-@props(['items', 'module', 'date', 'title', 'cardTitle' => null, 'modalEntity' => null, 'uiConfig' => [], 'incidentCategories', 'incidentCategoriesByModule' => [], 'masterData', 'employeeDefault' => null, 'dateNotice' => null, 'incident-categories-by-module' => null])
+@props(['items', 'module', 'date', 'title', 'cardTitle' => null, 'modalEntity' => null, 'uiConfig' => [], 'incidentCategories', 'incidentCategoriesByModule' => [], 'masterData', 'employeeDefault' => null, 'dateNotice' => null, 'incident-categories-by-module' => null, 'periodTimeTable' => []])
 
 @php
     $cardTitle = $cardTitle ?? $title;
@@ -18,6 +18,9 @@
         'cardIcon' => null,
     ], $uiConfig);
     $pagePerms = $nttuPage(\App\Support\PagePermissionFlags::monitoringModule($module));
+    $resolvedPeriodTimeTable = !empty($periodTimeTable)
+        ? $periodTimeTable
+        : app(\App\Services\SystemParameterService::class)->getPeriodTimeTable();
 @endphp
 
 <div
@@ -39,6 +42,10 @@
         detailUrl: @js(route('monitoring.schedules.show', ['module' => $module, 'schedule' => '__ID__'])),
         presetsUrl: @js(route('monitoring.schedules.filter-presets', $module)),
         evidenceUploadUrl: @js(route('monitoring.evidence.upload')),
+        periodTimeTable: @js($resolvedPeriodTimeTable),
+        remindersUrl: @js(route('schedule-reminders.index')),
+        remindersStoreUrl: @js(route('schedule-reminders.store')),
+        remindersDeleteUrl: @js(route('schedule-reminders.destroy', ['identifier' => '__ID__'])),
         canAdd: @js($pagePerms['add']),
         canEdit: @js($pagePerms['edit']),
         canDelete: @js($pagePerms['delete']),
@@ -410,7 +417,14 @@
                     <template x-for="(item, idx) in paginatedItems" :key="item.id">
                         <tr @click="handleRowClick(item)" class="group" :class="isRowSelected(item.id) && 'row-selected'">
                             <td class="text-center align-middle w-20 border-r font-medium">
-                                <span :class="rowIndexBadgeClass(item)" x-text="startIndex + idx + 1"></span>
+                                <div class="inline-flex items-center justify-center gap-1">
+                                    <span :class="rowIndexBadgeClass(item)" x-text="startIndex + idx + 1"></span>
+                                    <span x-show="hasActiveReminder(item.id)" x-cloak
+                                        class="inline-flex items-center text-amber-500"
+                                        :title="reminderTooltip(item.id)">
+                                        <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z"/></svg>
+                                    </span>
+                                </div>
                             </td>
                             <template x-for="key in visibleColumnKeys" :key="key">
                                 <td class="align-middle border-r min-w-0 break-words"
@@ -610,7 +624,49 @@
         <div class="absolute inset-0 bg-black/50" @click="closeModal()"></div>
         <div class="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" @click.stop>
             <div class="border-b px-6 py-4 pr-14">
-                <h3 class="text-xl font-semibold text-gray-900" x-text="modalTitle"></h3>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <h3 class="text-xl font-semibold text-gray-900" x-text="modalTitle"></h3>
+                    <label x-show="(modalMode === 'edit' || modalMode === 'view') && form.id && !isHandled(form)" x-cloak
+                        class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer select-none transition-colors"
+                        :class="reminderEnabled ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-slate-50 text-gray-600 hover:bg-gray-100'"
+                        title="Bật nhắc nhở kiểm tra lại lớp này khi đến giờ học">
+                        <input type="checkbox"
+                            class="h-3.5 w-3.5 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                            :checked="reminderEnabled"
+                            :disabled="reminderSaving"
+                            @change="toggleScheduleReminder($event.target.checked)">
+                        <svg class="h-3.5 w-3.5 shrink-0" :class="reminderEnabled ? 'text-amber-600' : 'text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                        </svg>
+                        <span>Nhắc kiểm tra sau</span>
+                        <span x-show="reminderEnabled && activeFormReminder?.remind_at_hm" x-cloak
+                            class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-900"
+                            x-text="activeFormReminder?.remind_at_hm"></span>
+                    </label>
+                </div>
+            </div>
+            <div x-show="reminderEnabled && (modalMode === 'edit' || modalMode === 'view') && form.id && !isHandled(form)" x-cloak
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/90 px-6 py-2 text-xs text-amber-900">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-medium text-amber-800">Giờ nhắc:</span>
+                    <button type="button" x-show="periodStartHint" x-cloak
+                        @click="saveScheduleReminder('period_start')"
+                        :disabled="reminderSaving"
+                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                        x-text="'Đến giờ ' + periodStartHint"></button>
+                    <button type="button" @click="saveScheduleReminder('offset_minutes', 15)" :disabled="reminderSaving"
+                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+15p</button>
+                    <button type="button" @click="saveScheduleReminder('offset_minutes', 30)" :disabled="reminderSaving"
+                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+30p</button>
+                    <button type="button" @click="saveScheduleReminder('offset_minutes', 60)" :disabled="reminderSaving"
+                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+1 giờ</button>
+                    <label class="inline-flex items-center gap-1 ml-1">
+                        <span class="text-amber-700">Tùy chọn:</span>
+                        <input type="time" x-model="reminderCustomTime" @change="saveScheduleReminder('custom')" :disabled="reminderSaving"
+                            class="h-7 rounded border border-amber-300 bg-white px-1.5 text-xs text-gray-800 focus:border-amber-500 focus:ring-amber-500">
+                    </label>
+                </div>
+                <span class="text-[11px] text-amber-700" x-text="reminderSaving ? 'Đang lưu...' : (activeFormReminder?.remind_at_display ? ('Sẽ nhắc lúc ' + activeFormReminder.remind_at_display) : '')"></span>
             </div>
             <button type="button" class="absolute right-4 top-4 rounded-sm text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300" @click="closeModal()" aria-label="Đóng">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
