@@ -97,6 +97,7 @@ class SystemParameterService
         'pmtBotWebEmail',
         'pmtBotWebPassword',
         'pmtBotExePath',
+        'pmtBotPmtUsername',
         'pmtBotPmtPassword',
         'pmtBotTargetDate',
     ];
@@ -179,6 +180,7 @@ class SystemParameterService
             'email' => trim((string) ($all['pmtBotWebEmail'] ?? '')),
             'password' => (string) ($all['pmtBotWebPassword'] ?? ''),
             'pmt_exe_path' => trim((string) ($all['pmtBotExePath'] ?? 'C:\\Program Files (x86)\\PMT-EMS\\PMT-EMS Education\\AutoUpdate.exe')),
+            'pmt_username' => trim((string) ($all['pmtBotPmtUsername'] ?? '')),
             'pmt_password' => (string) ($all['pmtBotPmtPassword'] ?? ''),
             'target_date' => $targetDate,
         ];
@@ -222,6 +224,7 @@ class SystemParameterService
             'pmtBotWebEmail' => '',
             'pmtBotWebPassword' => '',
             'pmtBotExePath' => 'C:\\Program Files (x86)\\PMT-EMS\\PMT-EMS Education\\AutoUpdate.exe',
+            'pmtBotPmtUsername' => '',
             'pmtBotPmtPassword' => '',
             'pmtBotTargetDate' => 'tomorrow',
             'aiProvider' => 'google',

@@ -666,10 +666,15 @@
                 </div>
             </div>
 
+            <div>
+                <x-form-label icon="folder" tone="indigo">Đường dẫn phần mềm PMT-EMS (AutoUpdate.exe)</x-form-label>
+                <input type="text" class="nttu-form-control w-full font-mono text-xs" x-model="localParams.pmtBotExePath" placeholder="C:\Program Files (x86)\PMT-EMS\PMT-EMS Education\AutoUpdate.exe">
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <x-form-label icon="folder" tone="indigo">Đường dẫn phần mềm PMT-EMS (AutoUpdate.exe)</x-form-label>
-                    <input type="text" class="nttu-form-control w-full font-mono text-xs" x-model="localParams.pmtBotExePath" placeholder="C:\Program Files (x86)\PMT-EMS\PMT-EMS Education\AutoUpdate.exe">
+                    <x-form-label icon="user" tone="indigo">Tên đăng nhập phần mềm PMT-EMS</x-form-label>
+                    <input type="text" class="nttu-form-control w-full" x-model="localParams.pmtBotPmtUsername" placeholder="Ví dụ: 01042434">
                 </div>
                 <div>
                     <x-form-label icon="key" tone="red">Mật khẩu phần mềm PMT-EMS</x-form-label>
