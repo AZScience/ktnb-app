@@ -729,15 +729,9 @@ class SvtxLmsService
             return ['result' => null, 'deficiency_types' => [], 'deficiency_note' => '', 'google_meet' => ''];
         }
 
-        // Tầng 1: đọc dữ liệu form từ Livewire Snapshot (hỗ trợ cả Filament v3 & v4, tự bung tuple Livewire)
-        $rawFormData = $newSnap['data']['mountedActions'][0][0]['data'][0]
-            ?? $newSnap['data']['mountedTableActionsData'][0][0]
-            ?? $newSnap['data']['mountedActionsData'][0][0]
-            ?? [];
-        $formData = $this->unwrapLivewireValue($rawFormData);
-        if (! is_array($formData)) {
-            $formData = [];
-        }
+        // Tầng 1: bung toàn bộ Livewire snapshot data rồi tìm đệ quy đúng mảng form data chấm công
+        $unwrappedSnapData = $this->unwrapLivewireValue($newSnap['data'] ?? []);
+        $formData = is_array($unwrappedSnapData) ? $this->findAuditFormData($unwrappedSnapData) : [];
 
         $result = isset($formData['result']) && is_scalar($formData['result']) ? (string) $formData['result'] : null;
         $deficiencyNote = isset($formData['deficiency_note']) && is_scalar($formData['deficiency_note'])
@@ -763,7 +757,7 @@ class SvtxLmsService
                 }
             }
 
-            // 2b. Bóc checkbox "Loại thiếu sót" (hỗ trợ mọi tên field wire:model & cấu trúc <label> của Filament v3/v4)
+            // 2b. Bóc checkbox "Loại thiếu sót" bằng DOMDocument/DOMXPath (hỗ trợ cả <label><input></label> lẫn <input id=...><label for=...>)
             $deficiencyTypes = $this->extractModalDeficiencyTypes($modalHtml, $formData);
 
             // 2c. Bóc nội dung <textarea> "Nội dung thiếu sót" nếu snapshot chưa lấy được
@@ -794,6 +788,47 @@ class SvtxLmsService
     }
 
     /**
+     * Tìm đệ quy mảng chứa dữ liệu form chấm công (result / deficiency_note / deficiency_type_ids / ...)
+     * trong Livewire snapshot đã bung, bất chấp khác biệt cấu trúc giữa Filament v3 và v4.
+     *
+     * @param  array<mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function findAuditFormData(array $data, int $depth = 0): array
+    {
+        if ($depth > 6) {
+            return [];
+        }
+
+        foreach (['result', 'deficiency_type_ids', 'deficiency_types', 'deficiency_note', 'loai_thieu_sot'] as $markerKey) {
+            if (array_key_exists($markerKey, $data)) {
+                return $data;
+            }
+        }
+
+        // Ưu tiên tìm trong các nhánh mounted* trước
+        foreach (['mountedActions', 'mountedTableActionsData', 'mountedActionsData'] as $priorityKey) {
+            if (isset($data[$priorityKey]) && is_array($data[$priorityKey])) {
+                $found = $this->findAuditFormData($data[$priorityKey], $depth + 1);
+                if (! empty($found)) {
+                    return $found;
+                }
+            }
+        }
+
+        foreach ($data as $val) {
+            if (is_array($val)) {
+                $found = $this->findAuditFormData($val, $depth + 1);
+                if (! empty($found)) {
+                    return $found;
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Bung đệ quy cấu trúc tuple [value, ['s' => ...]] của Livewire v3 snapshot.
      */
     private function unwrapLivewireValue(mixed $value): mixed
@@ -813,9 +848,9 @@ class SvtxLmsService
     }
 
     /**
-     * Trích danh sách nhãn "Loại thiếu sót" đang được chọn trong modal SVTX
-     * bằng cách đọc cặp (value, label, wire:model) từ mọi thẻ <label> chứa checkbox
-     * và đối chiếu với dữ liệu đã chọn trong Livewire snapshot ($formData) lẫn thuộc tính checked.
+     * Trích danh sách nhãn "Loại thiếu sót" đang được chọn trong modal SVTX bằng DOMDocument/DOMXPath:
+     * hỗ trợ mọi kiểu bố cục checkbox (<label><input></label>, <input id=...><label for=...>, input + sibling)
+     * và đối chiếu với $formData (Livewire snapshot) lẫn thuộc tính checked.
      *
      * @param  array<string, mixed>  $formData
      * @return list<string>
@@ -824,61 +859,88 @@ class SvtxLmsService
     {
         $labelMap = [];
         $checkedLabels = [];
-        $wireModelKeys = [];
+        $modelKeys = [];
 
-        // 1. Quét theo thẻ <label>...</label> chứa <input type="checkbox"> (chuẩn Filament CheckboxList v3 & v4)
-        if (preg_match_all('/<label\b[^>]*>([\s\S]*?)<\/label>/i', $modalHtml, $mLabels)) {
-            foreach ($mLabels[1] as $labelInner) {
-                if (! preg_match('/<input\b[^>]*type=["\']checkbox["\'][^>]*>/i', $labelInner, $mInput)) {
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $prev = libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8" ?>'.$modalHtml, LIBXML_NOWARNING | LIBXML_NOERROR);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+
+        $xpath = new \DOMXPath($dom);
+
+        // Bản đồ <label for="id"> -> text
+        $labelByFor = [];
+        $allLabels = $xpath->query('//label[@for]');
+        if ($allLabels) {
+            foreach ($allLabels as $lblNode) {
+                if (! ($lblNode instanceof \DOMElement)) {
                     continue;
                 }
-                $inputTag = $mInput[0];
-                $lbl = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($labelInner), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                $forId = trim((string) $lblNode->getAttribute('for'));
+                $txt = trim((string) preg_replace('/\s+/u', ' ', (string) $lblNode->textContent));
+                if ($forId !== '' && $txt !== '') {
+                    $labelByFor[$forId] = $txt;
+                }
+            }
+        }
+
+        $checkboxes = $xpath->query('//input[@type="checkbox"]');
+        if ($checkboxes) {
+            foreach ($checkboxes as $cb) {
+                if (! ($cb instanceof \DOMElement)) {
+                    continue;
+                }
+
+                // 1. Lấy nhãn của checkbox theo 3 cách: <label> cha, <label for="id">, hoặc sibling/parent text
+                $lbl = '';
+                $ancestorLabel = $xpath->query('ancestor::label[1]', $cb);
+                if ($ancestorLabel && $ancestorLabel->length > 0) {
+                    $lbl = trim((string) preg_replace('/\s+/u', ' ', (string) $ancestorLabel->item(0)?->textContent));
+                }
                 if ($lbl === '') {
+                    $cbId = trim((string) $cb->getAttribute('id'));
+                    if ($cbId !== '' && isset($labelByFor[$cbId])) {
+                        $lbl = $labelByFor[$cbId];
+                    }
+                }
+                if ($lbl === '' && $cb->parentNode instanceof \DOMElement) {
+                    $lbl = trim((string) preg_replace('/\s+/u', ' ', (string) $cb->parentNode->textContent));
+                }
+
+                if ($lbl === '' || mb_strlen($lbl, 'UTF-8') > 120) {
                     continue;
                 }
 
-                if (preg_match('/\bvalue=["\']([^"\']+)["\']/i', $inputTag, $mVal)) {
-                    $val = trim(html_entity_decode($mVal[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-                    if ($val !== '') {
-                        $labelMap[$val] = $lbl;
+                $val = trim((string) $cb->getAttribute('value'));
+                if ($val !== '') {
+                    $labelMap[$val] = $lbl;
+                }
+
+                // Đọc tên field từ wire:model*, x-model*, hoặc name
+                foreach ($cb->attributes as $attr) {
+                    $attrName = strtolower($attr->name);
+                    if (str_starts_with($attrName, 'wire:model') || str_starts_with($attrName, 'x-model') || $attrName === 'name') {
+                        $attrVal = trim((string) $attr->value);
+                        $attrVal = preg_replace('/\[\]$/', '', $attrVal) ?? $attrVal;
+                        $parts = explode('.', $attrVal);
+                        $lastKey = end($parts);
+                        if (is_string($lastKey) && $lastKey !== '') {
+                            $modelKeys[$lastKey] = true;
+                        }
                     }
                 }
-                if (preg_match('/wire:model(?:\.[a-z0-9_-]+)*=["\']([^"\']+)["\']/i', $inputTag, $mModel)) {
-                    $modelPath = trim($mModel[1]);
-                    $parts = explode('.', $modelPath);
-                    $lastKey = end($parts);
-                    if (is_string($lastKey) && $lastKey !== '') {
-                        $wireModelKeys[$lastKey] = true;
-                    }
-                }
-                if (preg_match('/\bchecked\b/i', $inputTag)) {
+
+                if ($cb->hasAttribute('checked')) {
                     $checkedLabels[] = $lbl;
                 }
             }
         }
 
-        // 2. Fallback nếu checkbox nằm ngoài <label> (input + span kế tiếp)
-        if (empty($labelMap) && preg_match_all('/(<input[^>]*type="checkbox"[^>]*>)[\s\S]{0,400}?<span[^>]*>([\s\S]*?)<\/span>/i', $modalHtml, $mCb, PREG_SET_ORDER)) {
-            foreach ($mCb as $cb) {
-                $inputTag = $cb[1];
-                $lbl = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($cb[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-                if ($lbl === '') {
-                    continue;
-                }
-                if (preg_match('/\bvalue=["\']([^"\']+)["\']/i', $inputTag, $mVal)) {
-                    $labelMap[trim($mVal[1])] = $lbl;
-                }
-                if (preg_match('/\bchecked\b/i', $inputTag)) {
-                    $checkedLabels[] = $lbl;
-                }
-            }
-        }
-
-        // 3. Gom tất cả giá trị đang được chọn từ $formData theo tên key wire:model hoặc các key thiếu sót phổ biến
+        // Gom tất cả giá trị đang được chọn từ $formData theo tên key model hoặc các key thiếu sót phổ biến
         $selectedValues = [];
         $candidateKeys = array_values(array_unique(array_merge(
-            array_keys($wireModelKeys),
+            array_keys($modelKeys),
             ['deficiency_type_ids', 'deficiency_types', 'deficiencies', 'deficiency_codes', 'loai_thieu_sot', 'issue_types']
         )));
 
@@ -889,7 +951,6 @@ class SvtxLmsService
             $val = $formData[$k];
             if (is_array($val)) {
                 foreach ($val as $itemKey => $itemVal) {
-                    // Hỗ trợ cả mảng giá trị ['2', '5'] lẫn mảng boolean ['early_end' => true]
                     if (is_bool($itemVal)) {
                         if ($itemVal === true && is_scalar($itemKey)) {
                             $selectedValues[] = (string) $itemKey;
@@ -903,7 +964,7 @@ class SvtxLmsService
             }
         }
 
-        // 4. Nếu vẫn chưa thấy trong các key trên, quét mọi mảng trong $formData có phần tử khớp với $labelMap
+        // Dự phòng: quét mọi mảng trong $formData có phần tử khớp với $labelMap
         if (empty($selectedValues) && ! empty($labelMap)) {
             foreach ($formData as $val) {
                 if (! is_array($val)) {
