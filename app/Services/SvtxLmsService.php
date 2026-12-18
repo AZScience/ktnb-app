@@ -237,15 +237,17 @@ class SvtxLmsService
 
             if ($isDeficient) {
                 $effectiveNote = $deficiencyNote !== '' ? $deficiencyNote : $tableDeficiencyText;
-                $parts = ['Có thiếu sót'];
-                if (! empty($deficiencyTypes)) {
-                    $parts[] = 'Loại thiếu sót: '.implode(', ', $deficiencyTypes);
-                }
-                if ($effectiveNote !== '') {
-                    $parts[] = 'Nội dung thiếu sót: '.$effectiveNote;
-                }
+                $typeSummary = ! empty($deficiencyTypes) ? implode(', ', $deficiencyTypes) : '';
 
-                $detailText = implode(' | ', $parts);
+                if ($typeSummary !== '' && $effectiveNote !== '') {
+                    $detailText = "Có thiếu sót | {$typeSummary}: {$effectiveNote}";
+                } elseif ($typeSummary !== '') {
+                    $detailText = "Có thiếu sót | {$typeSummary}";
+                } elseif ($effectiveNote !== '') {
+                    $detailText = "Có thiếu sót | {$effectiveNote}";
+                } else {
+                    $detailText = 'Có thiếu sót';
+                }
 
                 return [
                     'success' => true,
@@ -675,7 +677,7 @@ class SvtxLmsService
         $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
         $actionName = trim($actionName) !== '' ? trim($actionName) : 'audit';
 
-        // Thử lần lượt 2 chuẩn gọi modal action của Filament (v4 mountAction và v3 mountTableAction)
+        // Thử lần lượt các chuẩn gọi modal action của Filament (v4 mountAction có/không có table, v3 mountTableAction)
         $callAttempts = [
             [
                 'path' => '',
@@ -686,6 +688,11 @@ class SvtxLmsService
                 'path' => '',
                 'method' => 'mountTableAction',
                 'params' => [$actionName, $recordKey],
+            ],
+            [
+                'path' => '',
+                'method' => 'mountAction',
+                'params' => [$actionName, (object) [], ['recordKey' => $recordKey]],
             ],
         ];
 
@@ -989,15 +996,53 @@ class SvtxLmsService
         }
 
         $result = [];
+        // Bản đồ slug/mã phổ biến trên SVTX nếu $labelMap chưa có
+        $slugFallbackMap = [
+            'late' => 'Vào lớp trễ',
+            'vao_lop_tre' => 'Vào lớp trễ',
+            'early_end' => 'Kết thúc sớm',
+            'end_early' => 'Kết thúc sớm',
+            'ket_thuc_som' => 'Kết thúc sớm',
+            'absent' => 'Vắng không báo',
+            'vang_khong_bao' => 'Vắng không báo',
+            'no_room' => 'Không mở phòng / sai phòng',
+            'wrong_room' => 'Không mở phòng / sai phòng',
+            'substitute' => 'Người khác dạy thay',
+            'day_thay' => 'Người khác dạy thay',
+            'wrong_content' => 'Không đúng nội dung',
+            'other' => 'Khác',
+            'khac' => 'Khác',
+        ];
         foreach (array_values(array_unique($selectedValues)) as $val) {
-            if (isset($labelMap[$val]) && ! in_array($labelMap[$val], $result, true)) {
-                $result[] = $labelMap[$val];
+            $mapped = $labelMap[$val] ?? $slugFallbackMap[strtolower($val)] ?? null;
+            if ($mapped !== null && ! in_array($mapped, $result, true)) {
+                $result[] = $mapped;
             }
         }
         foreach ($checkedLabels as $lbl) {
             if (! in_array($lbl, $result, true)) {
                 $result[] = $lbl;
             }
+        }
+
+        // Ghi log chẩn đoán ngắn gọn (không chứa thông tin nhạy cảm) để kiểm chứng cấu trúc modal SVTX
+        try {
+            $sectionPos = mb_stripos($modalHtml, 'Loại thiếu sót');
+            $snippet = $sectionPos !== false ? mb_substr($modalHtml, $sectionPos, 1200) : '';
+            @file_put_contents(storage_path('logs/svtx_modal_debug.log'), json_encode([
+                'at' => date('Y-m-d H:i:s'),
+                'form_keys' => array_keys($formData),
+                'form_data' => $formData,
+                'model_keys' => array_keys($modelKeys),
+                'label_map' => $labelMap,
+                'selected_values' => $selectedValues,
+                'checked_labels' => $checkedLabels,
+                'result' => $result,
+                'modal_len' => strlen($modalHtml),
+                'snippet' => $snippet,
+            ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        } catch (\Throwable) {
+            // Bỏ qua lỗi ghi log debug
         }
 
         return $result;
