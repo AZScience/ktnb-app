@@ -198,6 +198,7 @@ class SvtxLmsService
                     $pageData['csrf'],
                     $pageData['snapshot'],
                     (string) $bestRow['record_key'],
+                    (string) ($bestRow['audit_action'] ?? 'audit'),
                 );
             }
 
@@ -235,22 +236,16 @@ class SvtxLmsService
             }
 
             if ($isDeficient) {
-                $parts = [];
+                $effectiveNote = $deficiencyNote !== '' ? $deficiencyNote : $tableDeficiencyText;
+                $parts = ['Có thiếu sót'];
                 if (! empty($deficiencyTypes)) {
                     $parts[] = 'Loại thiếu sót: '.implode(', ', $deficiencyTypes);
-                } elseif ($tableDeficiencyText !== '') {
-                    $parts[] = 'Thiếu sót: '.$tableDeficiencyText;
                 }
-                if ($deficiencyNote !== '') {
-                    $parts[] = 'Nội dung thiếu sót: '.$deficiencyNote;
-                }
-                if ($googleMeet !== '') {
-                    $parts[] = 'Google Meet: '.$googleMeet;
+                if ($effectiveNote !== '') {
+                    $parts[] = 'Nội dung thiếu sót: '.$effectiveNote;
                 }
 
-                $detailText = ! empty($parts)
-                    ? implode(' | ', $parts)
-                    : 'Có thiếu sót';
+                $detailText = implode(' | ', $parts);
 
                 return [
                     'success' => true,
@@ -258,7 +253,7 @@ class SvtxLmsService
                     'detail_text' => $detailText,
                     'google_meet' => $googleMeet,
                     'deficiency_types' => $deficiencyTypes,
-                    'deficiency_note' => $deficiencyNote,
+                    'deficiency_note' => $effectiveNote,
                     'error' => null,
                 ];
             }
@@ -468,6 +463,7 @@ class SvtxLmsService
             $cells = [];
             $vaoPhongUrl = null;
             $recordKey = null;
+            $auditAction = 'audit';
 
             foreach ($tdMatches[1] as $tdHtml) {
                 $cells[] = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($tdHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
@@ -475,10 +471,14 @@ class SvtxLmsService
                     $vaoPhongUrl = html_entity_decode($mHref[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 }
                 if (! $recordKey) {
-                    if (preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
+                    if (preg_match('/mountAction\s*\(\s*[\'"]([A-Za-z0-9_\-]+)[\'"]\s*,[\s\S]*?recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mActKey)) {
+                        $auditAction = $mActKey[1];
+                        $recordKey = $mActKey[2];
+                    } elseif (preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
                         $recordKey = $mKey[1];
-                    } elseif (preg_match('/mountTableAction\s*\(\s*[\'"]audit[\'"]\s*,\s*[\'"]?([A-Za-z0-9_\-]+)[\'"]?\s*\)/i', $tdHtml, $mKey2)) {
-                        $recordKey = $mKey2[1];
+                    } elseif (preg_match('/mountTableAction\s*\(\s*[\'"]([A-Za-z0-9_\-]+)[\'"]\s*,\s*[\'"]?([A-Za-z0-9_\-]+)[\'"]?\s*\)/i', $tdHtml, $mKey2)) {
+                        $auditAction = $mKey2[1];
+                        $recordKey = $mKey2[2];
                     }
                 }
             }
@@ -508,6 +508,7 @@ class SvtxLmsService
                 'table_deficiency' => $cells[$colIdx['table_deficiency']] ?? '',
                 'vao_phong_url' => $vaoPhongUrl,
                 'record_key' => $recordKey,
+                'audit_action' => $auditAction,
                 'raw_text' => implode(' ', $cells),
             ];
         }
@@ -669,20 +670,22 @@ class SvtxLmsService
         string $csrf,
         string $snapshot,
         string $recordKey,
+        string $actionName = 'audit',
     ): array {
         $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
+        $actionName = trim($actionName) !== '' ? trim($actionName) : 'audit';
 
         // Thử lần lượt 2 chuẩn gọi modal action của Filament (v4 mountAction và v3 mountTableAction)
         $callAttempts = [
             [
                 'path' => '',
                 'method' => 'mountAction',
-                'params' => ['audit', (object) [], ['recordKey' => $recordKey, 'table' => true]],
+                'params' => [$actionName, (object) [], ['recordKey' => $recordKey, 'table' => true]],
             ],
             [
                 'path' => '',
                 'method' => 'mountTableAction',
-                'params' => ['audit', $recordKey],
+                'params' => [$actionName, $recordKey],
             ],
         ];
 
@@ -719,7 +722,12 @@ class SvtxLmsService
             if ($candidateHtml !== '' || ! empty($candidateSnap)) {
                 $modalHtml = $candidateHtml;
                 $newSnap = is_array($candidateSnap) ? $candidateSnap : [];
-                if ($modalHtml !== '' && (str_contains($modalHtml, 'deficiency') || str_contains($modalHtml, 'Kết quả') || str_contains($modalHtml, 'thiếu sót'))) {
+                $hasAuditForm = $modalHtml !== '' && (
+                    str_contains($modalHtml, 'Kết quả chấm')
+                    || str_contains($modalHtml, 'Loại thiếu sót')
+                    || (str_contains($modalHtml, 'type="radio"') && str_contains($modalHtml, 'type="checkbox"'))
+                );
+                if ($hasAuditForm) {
                     break;
                 }
             }
