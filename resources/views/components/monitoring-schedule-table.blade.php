@@ -626,7 +626,7 @@
             <div class="border-b px-6 py-4 pr-14">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <h3 class="text-xl font-semibold text-gray-900" x-text="modalTitle"></h3>
-                    <label x-show="(modalMode === 'edit' || modalMode === 'view') && form.id && !isHandled(form)" x-cloak
+                    <label x-show="(modalMode === 'edit' || modalMode === 'view') && form.id" x-cloak
                         class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer select-none transition-colors"
                         :class="reminderEnabled ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-slate-50 text-gray-600 hover:bg-gray-100'"
                         title="Bật nhắc nhở kiểm tra lại lớp này khi đến giờ học">
@@ -645,7 +645,7 @@
                     </label>
                 </div>
             </div>
-            <div x-show="reminderEnabled && (modalMode === 'edit' || modalMode === 'view') && form.id && !isHandled(form)" x-cloak
+            <div x-show="reminderEnabled && (modalMode === 'edit' || modalMode === 'view') && form.id" x-cloak
                 class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/90 px-6 py-2 text-xs text-amber-900">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="font-medium text-amber-800">Giờ nhắc:</span>

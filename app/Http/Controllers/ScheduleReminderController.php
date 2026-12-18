@@ -234,7 +234,7 @@ class ScheduleReminderController extends Controller
 
         foreach ($reminders as $reminder) {
             $schedule = $schedules->get($reminder->schedule_id);
-            if (ScheduleReminder::isScheduleRecorded($schedule)) {
+            if (! $schedule) {
                 $completedIds[] = $reminder->id;
             } else {
                 $active->push($reminder);
