@@ -690,14 +690,17 @@ class SmartMeetLinkFinderService
         array $context,
         string $logFile
     ): array {
-        $candidates = $this->extractMeetCandidatesFromHtml($htmlCourse, $context, 0, '');
+        // Loại bỏ toàn bộ các mục/chương đang "Ẩn đối với người học" trên Moodle trước khi quét
+        $visibleHtmlCourse = $this->stripHiddenMoodleActivitiesFromHtml($htmlCourse);
+
+        $candidates = $this->extractMeetCandidatesFromHtml($visibleHtmlCourse, $context, 0, '');
         foreach ($candidates as $c) {
             @file_put_contents($logFile, "         - Trực tiếp/Nút/Nhãn: {$c['url']} (score={$c['score']}, label='{$c['label']}')\n", FILE_APPEND);
         }
 
         // Thu thập tất cả link tài nguyên Moodle (mod/url, mod/googlemeet, mod/page, mod/forum) kèm nhãn hiển thị
-        $resources = $this->extractMoodleResourceLinks($htmlCourse, $baseUrl, $context);
-        @file_put_contents($logFile, '         - Tìm thấy '.count($resources)." tài nguyên Moodle tiềm năng.\n", FILE_APPEND);
+        $resources = $this->extractMoodleResourceLinks($visibleHtmlCourse, $baseUrl, $context);
+        @file_put_contents($logFile, '         - Tìm thấy '.count($resources)." tài nguyên Moodle hiển thị tiềm năng.\n", FILE_APPEND);
 
         $order = 1000;
         $checkedCount = 0;
@@ -762,9 +765,18 @@ class SmartMeetLinkFinderService
             if (! ($node instanceof DOMElement)) {
                 continue;
             }
+            if ($this->isMoodleNodeHiddenFromStudents($node)) {
+                continue;
+            }
             $rawHref = trim((string) $node->getAttribute('href'));
             if ($rawHref === '' || str_starts_with($rawHref, '#') || str_starts_with(strtolower($rawHref), 'javascript:')) {
-                continue;
+                // Một số hoạt động Moodle 4.x gắn URL vào onclick="window.open('...mod/url/view.php?id=...')"
+                $onclick = trim((string) $node->getAttribute('onclick'));
+                if ($onclick !== '' && preg_match('/[\'"]([^\'"]*\/mod\/(?:url|googlemeet|page|forum)\/view\.php\?[^\'"]*)[\'"]/i', $onclick, $mOc)) {
+                    $rawHref = $mOc[1];
+                } else {
+                    continue;
+                }
             }
 
             $href = $this->toAbsoluteUrl(html_entity_decode($rawHref, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $baseUrl);
@@ -905,17 +917,26 @@ class SmartMeetLinkFinderService
 
         $candidates = $this->extractMeetCandidatesFromHtml($html, $context, $order * 10, $resourceLabel);
 
-        // Với mod/url chưa có &redirect=1: thử gọi kèm &redirect=1 để Moodle trả thẳng 302 Location: meet.google.com/...
+        // Với mod/url chưa có &redirect=1: thử gọi kèm &redirect=1 (theo dõi tối đa 3 hop + bóc HTML nếu 200)
         if (empty($candidates) && $resourceType === 'url' && ! str_contains($resourceUrl, 'redirect=1')) {
-            $redirectProbeUrl = $resourceUrl.(str_contains($resourceUrl, '?') ? '&' : '?').'redirect=1';
-            try {
-                $probeRes = $client->get($redirectProbeUrl, [
-                    'allow_redirects' => false,
-                    'timeout' => 8,
-                    'http_errors' => false,
-                ]);
-                if ($probeRes->getStatusCode() >= 300 && $probeRes->getStatusCode() < 400) {
+            $probeUrl = $resourceUrl.(str_contains($resourceUrl, '?') ? '&' : '?').'redirect=1';
+            for ($hop = 0; $hop < 3; $hop++) {
+                try {
+                    $probeRes = $client->get($probeUrl, [
+                        'allow_redirects' => false,
+                        'timeout' => 8,
+                        'http_errors' => false,
+                    ]);
+                } catch (\Throwable) {
+                    break;
+                }
+
+                $pStatus = $probeRes->getStatusCode();
+                if ($pStatus >= 300 && $pStatus < 400) {
                     $loc = trim((string) $probeRes->getHeaderLine('Location'));
+                    if ($loc === '') {
+                        break;
+                    }
                     $meetFromLoc = $this->extractMeetUrlFromAnyString($loc);
                     if ($meetFromLoc !== null) {
                         $candidates[] = [
@@ -924,10 +945,26 @@ class SmartMeetLinkFinderService
                             'score' => $this->scoreCandidate($resourceLabel, '', $context, true),
                             'order' => $order * 10 + 1,
                         ];
+                        break;
+                    }
+                    $nextProbe = $this->toAbsoluteUrl($loc, $baseUrl);
+                    $nextHost = strtolower((string) parse_url($nextProbe, PHP_URL_HOST));
+                    $baseHost = strtolower((string) parse_url($baseUrl, PHP_URL_HOST));
+                    if ($nextHost !== '' && $nextHost !== $baseHost && ! str_contains($nextHost, 'google.com') && ! str_contains($nextHost, 'g.co')) {
+                        break;
+                    }
+                    $probeUrl = $nextProbe;
+                    continue;
+                }
+
+                if ($pStatus >= 200 && $pStatus < 300) {
+                    $probeHtml = (string) $probeRes->getBody();
+                    if ($probeHtml !== '') {
+                        $subCands = $this->extractMeetCandidatesFromHtml($probeHtml, $context, $order * 10 + 2, $resourceLabel);
+                        $candidates = array_merge($candidates, $subCands);
                     }
                 }
-            } catch (\Throwable) {
-                // Bỏ qua nếu probe thất bại
+                break;
             }
         }
 
@@ -978,8 +1015,8 @@ class SmartMeetLinkFinderService
         if ($dom) {
             $xpath = new DOMXPath($dom);
 
-            // 1. Quét mọi thẻ <a>, <area>, <button>, <iframe>, <form>, hoặc phần tử có onclick/data-href/data-url
-            $nodes = $xpath->query('//*[@href or @onclick or @data-href or @data-url or @data-link or self::iframe[@src] or self::form[@action] or self::meta[@http-equiv]]');
+            // 1. Quét mọi thẻ <a>, <area>, <button>, <iframe>, <object>, <form>, hoặc phần tử có onclick/data-href/data-url
+            $nodes = $xpath->query('//*[@href or @onclick or @data-href or @data-url or @data-link or self::iframe[@src] or self::object[@data] or self::form[@action] or self::meta[@http-equiv]]');
             if ($nodes) {
                 foreach ($nodes as $node) {
                     if (! ($node instanceof DOMElement)) {
@@ -987,7 +1024,7 @@ class SmartMeetLinkFinderService
                     }
 
                     $attrSources = [];
-                    foreach (['href', 'onclick', 'data-href', 'data-url', 'data-link', 'src', 'action'] as $attr) {
+                    foreach (['href', 'onclick', 'data-href', 'data-url', 'data-link', 'src', 'data', 'action'] as $attr) {
                         if ($node->hasAttribute($attr)) {
                             $val = trim((string) $node->getAttribute($attr));
                             if ($val !== '') {
@@ -1041,9 +1078,9 @@ class SmartMeetLinkFinderService
             }
         }
 
-        // 2. Quét bổ sung bằng regex trên HTML đã giải mã entity (phòng trường hợp link nằm trong JS/JSON/text thuần)
-        $decoded = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        if (preg_match_all('/(?:https?:\/\/)?meet\.google\.com\/[a-z0-9_\-\/]+/i', $decoded, $mRaw, PREG_OFFSET_CAPTURE)) {
+        // 2. Quét bổ sung bằng regex trên HTML đã giải mã entity + unescape \/ (link nằm trong JS/JSON/text thuần)
+        $decoded = str_replace('\\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if (preg_match_all('/(?:https?:\/\/)?(?:meet\.google\.com|g\.co\/meet)\/[a-z0-9_\-\/]+/i', $decoded, $mRaw, PREG_OFFSET_CAPTURE)) {
             foreach ($mRaw[0] as $match) {
                 $meetUrl = $this->extractMeetUrlFromAnyString($match[0]);
                 if ($meetUrl === null) {
@@ -1080,7 +1117,7 @@ class SmartMeetLinkFinderService
      */
     public function extractMeetUrlFromAnyString(string $raw): ?string
     {
-        $raw = trim(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $raw = trim(str_replace('\\/', '/', html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         if ($raw === '') {
             return null;
         }
@@ -1112,6 +1149,11 @@ class SmartMeetLinkFinderService
             // Ưu tiên định dạng chuẩn mã phòng Meet: xxx-yyyy-zzz
             if (preg_match('/(?:https?:\/\/)?meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})\b/i', $text, $m)) {
                 return 'https://meet.google.com/'.strtolower($m[1]);
+            }
+
+            // Hỗ trợ link rút gọn g.co/meet/xxxxx
+            if (preg_match('/(?:https?:\/\/)?g\.co\/meet\/([a-z0-9_\-]{3,})/i', $text, $m)) {
+                return 'https://g.co/meet/'.rtrim($m[1], '/.,;:)');
             }
 
             // Hỗ trợ link lookup / _meet / phòng có tên hợp lệ (vd: meet.google.com/lookup/xxxxx)
@@ -1489,11 +1531,126 @@ class SmartMeetLinkFinderService
             }
         }
 
-        if (preg_match('/\b(meet|join|call|online|truc\s*tuyen|phong\s*hoc|lop\s*hoc|link|gv|giang\s*vien|co\s*van|shcn|sinh\s*hoat|hoc\s*truc\s*tuyen)\b/i', $combinedNorm)) {
+        if (preg_match('/\b(google\s*meet|gg\s*meet|gmeet)\b/i', $labelNorm)) {
+            $priority += 95;
+        } elseif (preg_match('/\b(meet|join|call|online|truc\s*tuyen|phong\s*hoc|lop\s*hoc|link|gv|giang\s*vien|co\s*van|shcn|sinh\s*hoat|hoc\s*truc\s*tuyen)\b/i', $combinedNorm)) {
             $priority += 55;
         }
 
         return $priority;
+    }
+
+    /**
+     * Loại bỏ toàn bộ các hoạt động/chương đang bị "Ẩn đối với người học" (Hidden from students / dimmed)
+     * khỏi HTML trang khóa học Moodle trước khi quét link.
+     */
+    private function stripHiddenMoodleActivitiesFromHtml(string $html): string
+    {
+        $dom = $this->loadHtmlDom($html);
+        if (! $dom) {
+            return $html;
+        }
+
+        $xpath = new DOMXPath($dom);
+        $containers = $xpath->query(
+            '//li[contains(concat(" ", normalize-space(@class), " "), " activity ") or contains(concat(" ", normalize-space(@class), " "), " section ")]'
+            .' | //div[contains(concat(" ", normalize-space(@class), " "), " activity-item ") or contains(concat(" ", normalize-space(@class), " "), " activity-wrapper ")]'
+        );
+
+        if ($containers) {
+            $toRemove = [];
+            foreach ($containers as $container) {
+                if ($container instanceof DOMElement && $this->isMoodleContainerHidden($container)) {
+                    $toRemove[] = $container;
+                }
+            }
+            foreach ($toRemove as $el) {
+                if ($el->parentNode) {
+                    $el->parentNode->removeChild($el);
+                }
+            }
+        }
+
+        return $dom->saveHTML() ?: $html;
+    }
+
+    /**
+     * Kiểm tra một thẻ link/tài nguyên Moodle có đang bị "Ẩn đối với người học" hay không.
+     */
+    private function isMoodleNodeHiddenFromStudents(DOMElement $node): bool
+    {
+        $current = $node;
+        $depth = 0;
+
+        while ($current instanceof DOMElement && $depth < 10) {
+            $classAttr = ' '.strtolower(trim((string) $current->getAttribute('class'))).' ';
+            if (str_contains($classAttr, ' dimmed ')
+                || str_contains($classAttr, ' dimmed_text ')
+                || str_contains($classAttr, ' activity-hidden ')
+                || str_contains($classAttr, ' section-hidden ')
+                || str_contains($classAttr, ' stealth ')) {
+                return true;
+            }
+
+            $tag = strtolower($current->tagName);
+            $isActivityOrSection = ($tag === 'li' && (str_contains($classAttr, ' activity ') || str_contains($classAttr, ' section ')))
+                || ($tag === 'div' && (str_contains($classAttr, ' activity-item ') || str_contains($classAttr, ' activity-wrapper ')));
+
+            if ($isActivityOrSection && $this->isMoodleContainerHidden($current)) {
+                return true;
+            }
+
+            if ($tag === 'li' && str_contains($classAttr, ' section ')) {
+                break;
+            }
+
+            $current = $current->parentNode;
+            $depth++;
+        }
+
+        return false;
+    }
+
+    private function isMoodleContainerHidden(DOMElement $container): bool
+    {
+        $classAttr = ' '.strtolower(trim((string) $container->getAttribute('class'))).' ';
+        if (str_contains($classAttr, ' dimmed ')
+            || str_contains($classAttr, ' dimmed_text ')
+            || str_contains($classAttr, ' hidden ')
+            || str_contains($classAttr, ' activity-hidden ')
+            || str_contains($classAttr, ' section-hidden ')
+            || str_contains($classAttr, ' stealth ')) {
+            return true;
+        }
+
+        $owner = $container->ownerDocument;
+        if (! $owner) {
+            return false;
+        }
+
+        $xpath = new DOMXPath($owner);
+        $tag = strtolower($container->tagName);
+        $isSection = $tag === 'li' && str_contains($classAttr, ' section ');
+
+        // Với section: chỉ kiểm tra badge trực tiếp của section (không kiểm tra badge của các activity con bên trong)
+        $badgeQuery = $isSection
+            ? './/*[contains(@class, "sectionbadges") or contains(@class, "section_availability")]'
+            : './/*[contains(@class, "badge") or contains(@class, "activity-badges") or contains(@class, "availabilityinfo") or contains(@class, "dimmed_text")]';
+
+        $badges = $xpath->query($badgeQuery, $container);
+        if ($badges) {
+            foreach ($badges as $badge) {
+                $badgeNorm = $this->normalizeText((string) $badge->textContent);
+                if ($badgeNorm === '') {
+                    continue;
+                }
+                if (preg_match('/(an\s+doi\s+voi\s+nguoi\s+hoc|an\s+voi\s+nguoi\s+hoc|an\s+voi\s+sinh\s+vien|hidden\s+from\s+students|khong\s+hien\s+thi\s+voi\s+nguoi\s+hoc)/i', $badgeNorm)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
