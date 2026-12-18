@@ -51,20 +51,27 @@
             </div>
             <h2 class="text-xl font-bold text-slate-800">MINH CHỨNG BÁO CÁO KẾT THÚC CA TRỰC</h2>
             <p class="mx-auto mt-2 max-w-xl text-sm text-slate-500">
-                Biểu mẫu Google Form có mục tải tệp và yêu cầu đăng nhập tài khoản Google (<span class="font-medium text-slate-700">&#64;ntt.edu.vn</span>). Nhấn nút bên dưới để mở trực tiếp biểu mẫu ở tab mới.
+                Biểu mẫu Google Form có mục tải tệp và yêu cầu đăng nhập tài khoản Google (<span class="font-medium text-slate-700">&#64;ntt.edu.vn</span>). Nhấn nút bên dưới để mở biểu mẫu dưới dạng cửa sổ nổi ngay trên trang.
             </p>
             <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <a
-                    href="{{ $googleFormUrl }}"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <button
+                    type="button"
+                    @click="(() => {
+                        const url = @js($googleFormUrl);
+                        const w = Math.min(820, Math.max(520, window.screen.availWidth - 80));
+                        const h = Math.min(880, Math.max(600, window.screen.availHeight - 80));
+                        const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
+                        const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
+                        const win = window.open(url, 'nttu_google_form_feedback', `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+                        if (win) { win.focus(); } else { window.open(url, '_blank', 'noopener,noreferrer'); }
+                    })()"
                     class="inline-flex items-center gap-2 rounded-lg bg-[var(--nttu-primary)] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:opacity-95"
                 >
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
                     </svg>
-                    <span>Mở Google Form Minh chứng ca trực</span>
-                </a>
+                    <span>Mở Google Form (Cửa sổ nổi)</span>
+                </button>
                 <button
                     type="button"
                     @click="activeTab = 'system_form'"
@@ -73,6 +80,10 @@
                     <span>Chuyển sang Biểu mẫu hệ thống</span>
                 </button>
             </div>
+            <p class="mt-3 text-xs text-slate-400">
+                Hoặc
+                <a href="{{ $googleFormUrl }}" target="_blank" rel="noopener noreferrer" class="font-medium text-[var(--nttu-primary)] underline hover:opacity-80">mở ở tab mới</a>
+            </p>
         </div>
     </div>
 
