@@ -227,7 +227,6 @@
                                     <svg class="h-3.5 w-3.5 shrink-0" :class="selectionFilter !== 'all' ? '!text-yellow-300 font-bold drop-shadow' : 'opacity-80'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                                     </svg>
-                                    <span x-show="selectionFilter !== 'all'" x-cloak class="text-[10px] font-bold px-1 rounded bg-yellow-400 text-blue-900 whitespace-nowrap" x-text="filteredItems.length"></span>
                                 </button>
                                 <div x-cloak x-float.start="selectionPopover" data-float-close="selectionPopover = false"
                                      class="selection-filter-popover nttu-floating-panel w-56 rounded-md border bg-white p-1 text-gray-800 shadow-xl text-left font-normal text-xs z-50">
@@ -243,7 +242,7 @@
                                                 <svg class="h-4 w-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
                                                 Tất cả dòng
                                             </span>
-                                            <span x-show="selectionFilter === 'all'">✓</span>
+                                            <span x-text="`(${items.length})`" class="text-xs text-gray-500"></span>
                                         </button>
                                         <button type="button" @click="setSelectionFilter('selected')"
                                             class="flex w-full items-center justify-between px-2 py-1.5 rounded hover:bg-gray-100"
@@ -261,7 +260,7 @@
                                                 <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
                                                 Chỉ dòng chưa chọn
                                             </span>
-                                            <span x-show="selectionFilter === 'unselected'">✓</span>
+                                            <span x-text="`(${Math.max(0, items.length - selectedRowIds.length)})`" class="text-xs text-gray-500"></span>
                                         </button>
                                         <div class="my-1 border-t border-gray-100"></div>
                                         <button type="button" @click="setSelectionFilter('handled')"
@@ -280,7 +279,7 @@
                                                 <span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-dashed border-gray-400 text-[9px] text-gray-400">–</span>
                                                 Dòng chưa ghi nhận
                                             </span>
-                                            <span x-show="selectionFilter === 'unhandled'">✓</span>
+                                            <span x-text="`(${Math.max(0, items.length - handledItemsCount)})`" class="text-xs text-gray-500"></span>
                                         </button>
                                         <button type="button" @click="setSelectionFilter('reminded')"
                                             class="flex w-full items-center justify-between px-2 py-1.5 rounded hover:bg-amber-50"
