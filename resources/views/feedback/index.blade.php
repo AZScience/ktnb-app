@@ -5,12 +5,82 @@
 @section('page-description', 'Minh chứng báo cáo kết thúc ca trực')
 @section('content')
 
-@php $feedbackCanAdd = $nttuCan('/feedback', 'add'); @endphp
+@php
+    $feedbackCanAdd = $nttuCan('/feedback', 'add');
+    $googleFormUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSeVfj0rm9mjZQIxBELTS7FLMwb6GWrAWYQ4T_0bA2Dio_ZrEQ/viewform?pli=1&pli=1';
+    $googleFormEmbedUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSeVfj0rm9mjZQIxBELTS7FLMwb6GWrAWYQ4T_0bA2Dio_ZrEQ/viewform?embedded=true';
+@endphp
 
 <div
-    x-data="feedbackFormPage({ email: @js($email), employeeName: @js($employeeName) })"
-    class="w-full"
+    x-data="{ activeTab: 'google_form' }"
+    class="w-full space-y-4"
 >
+    {{-- Thanh chuyển Tab --}}
+    <div class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <button
+            type="button"
+            @click="activeTab = 'google_form'"
+            class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+            :class="activeTab === 'google_form' ? 'bg-[var(--nttu-primary)] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+        >
+            <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span>Google Form</span>
+        </button>
+        <button
+            type="button"
+            @click="activeTab = 'system_form'"
+            class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+            :class="activeTab === 'system_form' ? 'bg-[var(--nttu-primary)] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+        >
+            <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+            </svg>
+            <span>Biểu mẫu hệ thống</span>
+        </button>
+    </div>
+
+    {{-- Tab 1: Google Form --}}
+    <div x-show="activeTab === 'google_form'" x-cloak class="w-full overflow-hidden rounded-xl border bg-white shadow-lg">
+        <div class="h-2 bg-gradient-to-r from-[var(--nttu-primary)] to-blue-500"></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50/70 px-5 py-3.5">
+            <div class="min-w-0">
+                <h2 class="text-base font-bold text-slate-800">Google Form — Minh chứng ca trực</h2>
+                <p class="mt-0.5 text-xs text-slate-500">
+                    Nếu trình duyệt không hiển thị khung bên dưới (do Google yêu cầu đăng nhập hoặc có mục tải tệp), vui lòng bấm nút mở ở tab mới.
+                </p>
+            </div>
+            <a
+                href="{{ $googleFormUrl }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[var(--nttu-primary)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
+            >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                </svg>
+                <span>Mở Google Form ở tab mới</span>
+            </a>
+        </div>
+        <div class="w-full bg-slate-50">
+            <iframe
+                src="{{ $googleFormEmbedUrl }}"
+                class="w-full border-0 min-h-[75vh]"
+                style="height: 78vh;"
+                loading="lazy"
+                title="Google Form Minh chứng ca trực"
+            >Đang tải Google Form...</iframe>
+        </div>
+    </div>
+
+    {{-- Tab 2: Biểu mẫu hệ thống (giữ nguyên) --}}
+    <div
+        x-show="activeTab === 'system_form'"
+        x-cloak
+        x-data="feedbackFormPage({ email: @js($email), employeeName: @js($employeeName) })"
+        class="w-full"
+    >
     <template x-if="success">
         <div
             class="w-full mb-4 rounded-xl border px-6 py-8 text-center"
@@ -108,5 +178,6 @@
         </div>
         @endunless
     </form>
+    </div>
 </div>
 @endsection
