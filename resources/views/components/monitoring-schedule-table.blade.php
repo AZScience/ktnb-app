@@ -627,7 +627,7 @@
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <h3 class="text-xl font-semibold text-gray-900" x-text="modalTitle"></h3>
                     <label x-show="(modalMode === 'edit' || modalMode === 'view') && form.id" x-cloak
-                        class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer select-none transition-colors"
+                        class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium cursor-pointer select-none transition-colors"
                         :class="reminderEnabled ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-slate-50 text-gray-600 hover:bg-gray-100'"
                         title="Bật nhắc nhở kiểm tra lại lớp này khi đến giờ học">
                         <input type="checkbox"
@@ -640,7 +640,7 @@
                         </svg>
                         <span>Nhắc kiểm tra sau</span>
                         <span x-show="reminderEnabled && activeFormReminder?.remind_at_hm" x-cloak
-                            class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-900"
+                            class="rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-bold leading-none text-amber-900"
                             x-text="activeFormReminder?.remind_at_hm"></span>
                     </label>
                     <select x-show="(modalMode === 'edit' || modalMode === 'view') && form.id && reminderEnabled" x-cloak
@@ -648,7 +648,7 @@
                         @change="changeReminderNotifyType($event.target.value)"
                         :disabled="reminderSaving"
                         title="Chọn hình thức nhận thông báo nhắc nhở"
-                        class="h-7 rounded-full border border-amber-300 bg-white pl-2.5 pr-7 text-xs font-medium text-amber-900 focus:border-amber-500 focus:ring-amber-500 disabled:opacity-50">
+                        class="h-8 rounded-full border border-amber-300 bg-amber-50 pl-3 pr-8 py-0 text-xs font-medium text-amber-800 focus:border-amber-500 focus:ring-amber-500 disabled:opacity-50">
                         <option value="both">Popup + Chuông</option>
                         <option value="popup">Chỉ Popup</option>
                         <option value="header">Chỉ Chuông Header</option>
