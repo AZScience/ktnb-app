@@ -8,6 +8,7 @@ use App\Services\GoogleSheetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -44,20 +45,25 @@ class FeedbackController extends Controller
             'proof_facility.*' => self::PROOF_FILE_RULE,
         ]);
 
-        $uploadGroup = function (?array $files) {
+        $baseUrl = rtrim($request->getSchemeAndHttpHost(), '/');
+        $subDir = date('Y/m');
+
+        $uploadGroup = function (?array $files) use ($baseUrl, $subDir) {
             if (! $files) {
                 return null;
             }
             $urls = [];
             foreach ($files as $file) {
-                $url = $this->sheets->uploadFeedbackFile($file);
-                if ($url === null) {
-                    foreach ($this->storage->parse($this->storage->storeFiles([$file])) as $stored) {
-                        $url = $stored['url'];
-                    }
+                if (! $file || ! $file->isValid()) {
+                    continue;
                 }
-                if ($url) {
-                    $urls[] = $url;
+                $ext = strtolower((string) ($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin'));
+                $ext = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'bin';
+                $filename = (string) Str::uuid().'.'.$ext;
+                $storedPath = $file->storeAs('feedback/'.$subDir, $filename, 'public');
+                if ($storedPath) {
+                    $relative = ltrim(preg_replace('#^feedback/#', '', $storedPath) ?? $storedPath, '/');
+                    $urls[] = $baseUrl.'/storage/feedback/'.$relative;
                 }
             }
 

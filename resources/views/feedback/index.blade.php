@@ -11,7 +11,7 @@
 @endphp
 
 <div
-    x-data="{ activeTab: 'google_form' }"
+    x-data="{ activeTab: 'system_form' }"
     class="w-full space-y-4"
 >
     {{-- Thanh chuyển Tab --}}

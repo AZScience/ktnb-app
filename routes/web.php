@@ -431,6 +431,11 @@ Route::match(['GET', 'POST'], '/verify-signature/{code}', [DigitalSignatureContr
     ->middleware('throttle:60,1')
     ->name('digital-signatures.verify');
 
+Route::get('/storage/feedback/{path}', [PublicStorageController::class, 'feedback'])
+    ->where('path', '.*')
+    ->middleware('throttle:120,1')
+    ->name('storage.feedback');
+
 Route::get('/automation/cron', [AutomationController::class, 'cronTick'])
     ->middleware('throttle:30,1')
     ->name('automation.cron');
