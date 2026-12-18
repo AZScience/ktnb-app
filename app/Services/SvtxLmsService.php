@@ -240,11 +240,11 @@ class SvtxLmsService
                 $typeSummary = ! empty($deficiencyTypes) ? implode(', ', $deficiencyTypes) : '';
 
                 if ($typeSummary !== '' && $effectiveNote !== '') {
-                    $detailText = "Có thiếu sót | {$typeSummary}: {$effectiveNote}";
+                    $detailText = "Có thiếu sót: {$typeSummary} - {$effectiveNote}";
                 } elseif ($typeSummary !== '') {
-                    $detailText = "Có thiếu sót | {$typeSummary}";
+                    $detailText = "Có thiếu sót: {$typeSummary}";
                 } elseif ($effectiveNote !== '') {
-                    $detailText = "Có thiếu sót | {$effectiveNote}";
+                    $detailText = "Có thiếu sót: {$effectiveNote}";
                 } else {
                     $detailText = 'Có thiếu sót';
                 }
@@ -1033,26 +1033,6 @@ class SvtxLmsService
             if (! in_array($lbl, $result, true)) {
                 $result[] = $lbl;
             }
-        }
-
-        // Ghi log chẩn đoán ngắn gọn (không chứa thông tin nhạy cảm) để kiểm chứng cấu trúc modal SVTX
-        try {
-            $sectionPos = mb_stripos($modalHtml, 'Loại thiếu sót');
-            $snippet = $sectionPos !== false ? mb_substr($modalHtml, $sectionPos, 1200) : '';
-            @file_put_contents(storage_path('logs/svtx_modal_debug.log'), json_encode([
-                'at' => date('Y-m-d H:i:s'),
-                'form_keys' => array_keys($formData),
-                'form_data' => $formData,
-                'model_keys' => array_keys($modelKeys),
-                'label_map' => $labelMap,
-                'selected_values' => $selectedValues,
-                'checked_labels' => $checkedLabels,
-                'result' => $result,
-                'modal_len' => strlen($modalHtml),
-                'snippet' => $snippet,
-            ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-        } catch (\Throwable) {
-            // Bỏ qua lỗi ghi log debug
         }
 
         return $result;

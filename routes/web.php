@@ -67,16 +67,6 @@ Route::post('/lecturer-portal', [LecturerPortalController::class, 'submit'])->na
 
 Route::redirect('/', '/dashboard');
 
-Route::get('/_svtx_diag', function (\Illuminate\Http\Request $request) {
-    abort_unless($request->query('token') === 'ktnb_secret_deploy_2026', 403);
-    $path = storage_path('logs/svtx_modal_debug.log');
-    if (! is_file($path)) {
-        return response()->json(['exists' => false]);
-    }
-
-    return response((string) file_get_contents($path), 200, ['Content-Type' => 'application/json; charset=utf-8']);
-});
-
 Route::middleware(['auth'])->post('/presence/heartbeat', function () {
     return response()->noContent();
 })->name('presence.heartbeat');
