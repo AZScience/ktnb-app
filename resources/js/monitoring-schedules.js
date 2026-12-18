@@ -2066,12 +2066,12 @@ export function monitoringSchedulesPage(config) {
                 }
             }
             if (funnelSvg) {
-                funnelSvg.classList.remove('nttu-header-badge-active');
+                funnelSvg.classList.remove('nttu-header-badge-active', '!text-yellow-300', 'font-bold', 'drop-shadow');
                 if (this.selectionFilter !== 'all') {
-                    funnelSvg.classList.add('!text-yellow-300', 'font-bold', 'drop-shadow');
+                    funnelSvg.classList.add('!text-red-600');
                     funnelSvg.classList.remove('opacity-70');
                 } else {
-                    funnelSvg.classList.remove('!text-yellow-300', 'font-bold', 'drop-shadow');
+                    funnelSvg.classList.remove('!text-red-600');
                     funnelSvg.classList.add('opacity-70');
                 }
             }
