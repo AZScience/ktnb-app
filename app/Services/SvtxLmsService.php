@@ -209,6 +209,14 @@ class SvtxLmsService
             $deficiencyTypes = $modalInfo['deficiency_types'] ?? [];
             $deficiencyNote = trim((string) ($modalInfo['deficiency_note'] ?? ''));
 
+            // Trên bảng SVTX, cột Kết quả ghi trực tiếp dạng "Có thiếu sót Kết thúc sớm" -> trích Loại thiếu sót nếu modal chưa có
+            if (empty($deficiencyTypes) && $auditResultLabel !== '') {
+                $afterPrefix = trim((string) preg_replace('/^(?:có\s+thiếu\s+sót|thiếu\s+sót|không\s+đạt)\s*[:\-–|]*\s*/iu', '', $auditResultLabel));
+                if ($afterPrefix !== '' && mb_strtolower($afterPrefix, 'UTF-8') !== mb_strtolower($auditResultLabel, 'UTF-8')) {
+                    $deficiencyTypes[] = $afterPrefix;
+                }
+            }
+
             $hasDeficiencyData = ! empty($deficiencyTypes) || $deficiencyNote !== '' || $tableDeficiencyText !== '';
             $isPassedCode = in_array($resultCode, ['ok', 'dat', 'đạt', 'pass', 'passed', '1', 'true'], true);
             $isDeficientCode = $resultCode !== '' && ! $isPassedCode && ! in_array($resultCode, ['pending', 'none', 'null', 'chua_cham', 'chưa chấm'], true);
