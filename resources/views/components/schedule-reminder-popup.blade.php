@@ -1,7 +1,7 @@
 <div
     x-data="nttuScheduleReminderWidget()"
     x-init="init()"
-    x-show="reminders.length > 0"
+    x-show="unhiddenReminders.length > 0"
     x-cloak
     class="pointer-events-none fixed bottom-4 right-4 z-[85] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5"
     aria-live="polite"
@@ -56,10 +56,10 @@
             </div>
         </div>
     </template>
-    <div x-show="reminders.length > 3" x-cloak class="pointer-events-auto text-right">
+    <div x-show="unhiddenReminders.length > 3" x-cloak class="pointer-events-auto text-right">
         <button type="button" @click="showAll = !showAll"
             class="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800 shadow hover:bg-amber-100"
-            x-text="showAll ? 'Thu gọn' : ('Xem thêm ' + (reminders.length - 3) + ' lớp đang chờ kiểm tra')">
+            x-text="showAll ? 'Thu gọn' : ('Xem thêm ' + (unhiddenReminders.length - 3) + ' lớp đang chờ kiểm tra')">
         </button>
     </div>
 </div>
@@ -74,8 +74,12 @@
             busyId: null,
             _timer: null,
 
+            get unhiddenReminders() {
+                return this.reminders.filter((r) => !this.hiddenTokens[`${r.id}:${r.remind_at}`]);
+            },
+
             get visibleReminders() {
-                const shown = this.reminders.filter((r) => !this.hiddenTokens[`${r.id}:${r.remind_at}`]);
+                const shown = this.unhiddenReminders;
                 return this.showAll ? shown : shown.slice(0, 3);
             },
 

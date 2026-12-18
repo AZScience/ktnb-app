@@ -249,7 +249,11 @@ class RoutePermissionMap
             || str_contains($name, '.trash')
             || str_contains($name, '.restore')
             || str_contains($name, '.verify')
-            || str_contains($name, 'upload')) {
+            || str_contains($name, 'upload')
+            || str_contains($name, 'automation.run')
+            || str_contains($name, 'regenerate-token')
+            || str_contains($name, 'pmt-bot.config')
+            || str_contains($name, 'pmt-bot.package')) {
             return 'edit';
         }
 

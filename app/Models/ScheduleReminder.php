@@ -150,16 +150,21 @@ class ScheduleReminder extends Model
             || $schedule->attending_students !== null;
     }
 
-    public static function markCompletedForSchedule(string $scheduleId): void
+    public static function markCompletedForSchedule(string $scheduleId, ?int $userId = null): void
     {
         if (! self::ensureTableExists()) {
             return;
         }
 
-        self::query()
+        $query = self::query()
             ->where('schedule_id', $scheduleId)
-            ->where('status', 'pending')
-            ->update(['status' => 'completed', 'updated_at' => now()]);
+            ->where('status', 'pending');
+
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        $query->update(['status' => 'completed', 'updated_at' => now()]);
     }
 
     public function targetUrl(): string

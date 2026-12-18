@@ -203,7 +203,7 @@ class MonitoringScheduleController extends Controller
             'recognition_date' => $data['recognition_date'] ?? date('d/m/Y'),
         ]);
 
-        ScheduleReminder::markCompletedForSchedule($schedule->id);
+        ScheduleReminder::markCompletedForSchedule($schedule->id, $request->user()?->id);
 
         $this->activityLog->log(
             'Ghi nhận giám sát',
