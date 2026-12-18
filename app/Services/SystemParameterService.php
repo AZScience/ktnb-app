@@ -92,6 +92,13 @@ class SystemParameterService
         'autoCleanupTime',
         'autoLogRetentionDays',
         'periodTimeTable',
+        'pmtBotSaveDir',
+        'pmtBotDomain',
+        'pmtBotWebEmail',
+        'pmtBotWebPassword',
+        'pmtBotExePath',
+        'pmtBotPmtPassword',
+        'pmtBotTargetDate',
     ];
 
     /**
@@ -154,6 +161,29 @@ class SystemParameterService
         return $defaults;
     }
 
+    /**
+     * Xuất cấu trúc bot_config.json cho công cụ pmt_ems_bot.
+     *
+     * @return array<string, string>
+     */
+    public function buildPmtBotConfig(): array
+    {
+        $all = $this->all(false);
+        $targetDate = in_array((string) ($all['pmtBotTargetDate'] ?? ''), ['today', 'tomorrow'], true)
+            ? (string) $all['pmtBotTargetDate']
+            : 'tomorrow';
+
+        return [
+            'save_dir' => trim((string) ($all['pmtBotSaveDir'] ?? 'I:\\My Drive\\lichhoc')),
+            'domain' => rtrim(trim((string) ($all['pmtBotDomain'] ?? 'https://kiemtranoibo-ccks.ntt.edu.vn')), '/'),
+            'email' => trim((string) ($all['pmtBotWebEmail'] ?? '')),
+            'password' => (string) ($all['pmtBotWebPassword'] ?? ''),
+            'pmt_exe_path' => trim((string) ($all['pmtBotExePath'] ?? 'C:\\Program Files (x86)\\PMT-EMS\\PMT-EMS Education\\AutoUpdate.exe')),
+            'pmt_password' => (string) ($all['pmtBotPmtPassword'] ?? ''),
+            'target_date' => $targetDate,
+        ];
+    }
+
     private const IMAGE_KEYS = ['bannerUrl', 'loginImageUrl'];
 
     private const LEGACY_ALIASES = [
@@ -187,6 +217,13 @@ class SystemParameterService
             'svtxUrl' => 'https://svtx.ntt.edu.vn',
             'svtxUser' => '',
             'svtxPass' => '',
+            'pmtBotSaveDir' => 'I:\\My Drive\\lichhoc',
+            'pmtBotDomain' => 'https://kiemtranoibo-ccks.ntt.edu.vn',
+            'pmtBotWebEmail' => '',
+            'pmtBotWebPassword' => '',
+            'pmtBotExePath' => 'C:\\Program Files (x86)\\PMT-EMS\\PMT-EMS Education\\AutoUpdate.exe',
+            'pmtBotPmtPassword' => '',
+            'pmtBotTargetDate' => 'tomorrow',
             'aiProvider' => 'google',
             'aiApiKey' => '',
             'aiModel' => 'gemini-1.5-flash',

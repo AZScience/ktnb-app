@@ -7,7 +7,9 @@ use App\Services\ParameterVerificationService;
 use App\Services\SystemParameterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SystemParameterController extends Controller
 {
@@ -41,6 +43,12 @@ class SystemParameterController extends Controller
                 'runBase' => url('settings/parameters/automation/run'),
                 'regenerateToken' => route('parameters.automation.regenerate-token'),
             ],
+            'pmtBotUrls' => [
+                'downloadConfig' => route('parameters.pmt-bot.config'),
+                'downloadPackage' => route('parameters.pmt-bot.package'),
+                'uploadExe' => route('parameters.pmt-bot.upload-exe'),
+            ],
+            'pmtBotExeStatus' => $this->pmtBotExeStatus(),
         ]);
     }
 
@@ -159,5 +167,181 @@ class SystemParameterController extends Controller
         );
 
         return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+    }
+
+    public function downloadPmtBotConfig(): Response
+    {
+        $json = json_encode(
+            $this->parameters->buildPmtBotConfig(),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+        );
+
+        return response($json ?: '{}', 200, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="bot_config.json"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function downloadPmtBotPackage(): BinaryFileResponse|JsonResponse
+    {
+        $exePath = $this->pmtBotExeStoragePath();
+        if (! is_file($exePath)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Chưa có file pmt_ems_bot.exe mẫu trên máy chủ. Vui lòng tải file pmt_ems_bot.exe mẫu lên trước (1 lần duy nhất).',
+            ], 404);
+        }
+
+        if (! class_exists(\ZipArchive::class)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Máy chủ chưa bật tiện ích ZipArchive của PHP.',
+            ], 500);
+        }
+
+        $tmpDir = storage_path('app/private/tmp');
+        if (! is_dir($tmpDir)) {
+            @mkdir($tmpDir, 0775, true);
+        }
+
+        $zipPath = $tmpDir.'/pmt_ems_bot_'.uniqid('', true).'.zip';
+        $zip = new \ZipArchive;
+        if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể khởi tạo file nén pmt_ems_bot.zip.',
+            ], 500);
+        }
+
+        $configJson = json_encode(
+            $this->parameters->buildPmtBotConfig(),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+        ) ?: '{}';
+
+        $zip->addFile($exePath, 'pmt_ems_bot.exe');
+        $zip->addFromString('bot_config.json', $configJson);
+        $zip->close();
+
+        return response()
+            ->download($zipPath, 'pmt_ems_bot.zip', [
+                'Content-Type' => 'application/zip',
+                'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            ])
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Tải file pmt_ems_bot.exe mẫu lên máy chủ theo từng mảnh nhỏ (chunk 4MB)
+     * để vượt qua giới hạn post_max_size=8M trên shared hosting.
+     */
+    public function uploadPmtBotExe(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'chunk' => ['required', 'file', 'max:6144'],
+            'chunk_index' => ['required', 'integer', 'min:0'],
+            'total_chunks' => ['required', 'integer', 'min:1', 'max:200'],
+            'upload_id' => ['required', 'string', 'regex:/^[a-zA-Z0-9_-]{8,64}$/'],
+            'filename' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if (! empty($data['filename']) && ! str_ends_with(strtolower($data['filename']), '.exe')) {
+            return response()->json(['success' => false, 'message' => 'Chỉ chấp nhận tệp thực thi .exe.'], 422);
+        }
+
+        $toolsDir = storage_path('app/tools');
+        if (! is_dir($toolsDir)) {
+            @mkdir($toolsDir, 0775, true);
+        }
+
+        $chunkIndex = (int) $data['chunk_index'];
+        $totalChunks = (int) $data['total_chunks'];
+        $partPath = $toolsDir.'/pmt_ems_bot_'.$data['upload_id'].'.part';
+
+        $chunkStream = fopen($request->file('chunk')->getRealPath(), 'rb');
+        if ($chunkStream === false) {
+            return response()->json(['success' => false, 'message' => 'Không đọc được dữ liệu mảnh tải lên.'], 500);
+        }
+
+        $mode = $chunkIndex === 0 ? 'wb' : 'ab';
+        $destStream = fopen($partPath, $mode);
+        if ($destStream === false) {
+            fclose($chunkStream);
+
+            return response()->json(['success' => false, 'message' => 'Không ghi được vào thư mục storage/app/tools.'], 500);
+        }
+
+        stream_copy_to_stream($chunkStream, $destStream);
+        fclose($chunkStream);
+        fclose($destStream);
+
+        if ($chunkIndex + 1 < $totalChunks) {
+            return response()->json([
+                'success' => true,
+                'completed' => false,
+                'chunk_index' => $chunkIndex,
+            ]);
+        }
+
+        // Kiểm tra chữ ký đầu file Windows PE ("MZ")
+        $fh = fopen($partPath, 'rb');
+        $magic = $fh ? fread($fh, 2) : '';
+        if ($fh) {
+            fclose($fh);
+        }
+        if ($magic !== 'MZ') {
+            @unlink($partPath);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Tệp tải lên không phải file thực thi Windows (.exe) hợp lệ.',
+            ], 422);
+        }
+
+        $finalPath = $this->pmtBotExeStoragePath();
+        if (is_file($finalPath)) {
+            @unlink($finalPath);
+        }
+        if (! @rename($partPath, $finalPath)) {
+            @unlink($partPath);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể hoàn tất lưu file pmt_ems_bot.exe trên máy chủ.',
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'completed' => true,
+            'message' => 'Đã cập nhật file pmt_ems_bot.exe mẫu lên máy chủ thành công.',
+            'status' => $this->pmtBotExeStatus(),
+        ]);
+    }
+
+    private function pmtBotExeStoragePath(): string
+    {
+        return storage_path('app/tools/pmt_ems_bot.exe');
+    }
+
+    /**
+     * @return array{exists: bool, size_mb: float|null, updated_at: string|null}
+     */
+    private function pmtBotExeStatus(): array
+    {
+        $path = $this->pmtBotExeStoragePath();
+        if (! is_file($path)) {
+            return [
+                'exists' => false,
+                'size_mb' => null,
+                'updated_at' => null,
+            ];
+        }
+
+        return [
+            'exists' => true,
+            'size_mb' => round(filesize($path) / 1048576, 1),
+            'updated_at' => date('d/m/Y H:i', filemtime($path)),
+        ];
     }
 }

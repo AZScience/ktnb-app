@@ -7,6 +7,8 @@
     'automationStatuses' => [],
     'automationCronUrl' => '',
     'automationUrls' => [],
+    'pmtBotUrls' => [],
+    'pmtBotExeStatus' => [],
 ])
 
 @php
@@ -35,6 +37,8 @@
         automationStatuses: @js($automationStatuses),
         automationCronUrl: @js($automationCronUrl),
         automationUrls: @js($automationUrls),
+        pmtBotUrls: @js($pmtBotUrls),
+        pmtBotExeStatus: @js($pmtBotExeStatus),
         canEdit: @js($pagePerms['edit']),
     })"
     class="space-y-4"
@@ -617,6 +621,110 @@
                 <div>
                     <x-form-label icon="key" tone="red">Mật khẩu</x-form-label>
                     <input type="password" class="nttu-form-control w-full" x-model="localParams.svtxPass" placeholder="Nhập mật khẩu...">
+                </div>
+            </div>
+
+            <hr class="my-4 border-slate-200">
+
+            <div class="flex items-center gap-4">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10">
+                    <x-form-field-icon name="activity" tone="blue" class="h-5 w-5" />
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">Bot tự động xuất lịch PMT-EMS (<span class="font-mono text-base text-[var(--nttu-primary)]">pmt_ems_bot</span>)</h3>
+                    <p class="text-sm text-gray-500">Lưu tập trung cấu hình cho công cụ tự động xuất lịch từ PMT-EMS và đẩy lên hệ thống web, kèm nút tạo gói tải về chạy ngay.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <x-form-label icon="calendar" tone="orange">Ngày tải lịch</x-form-label>
+                    <select class="nttu-form-control w-full" x-model="localParams.pmtBotTargetDate">
+                        <option value="tomorrow">Ngày mai (Mặc định)</option>
+                        <option value="today">Ngày hiện tại</option>
+                    </select>
+                </div>
+                <div>
+                    <x-form-label icon="folder" tone="blue">Thư mục lưu file Excel (save_dir)</x-form-label>
+                    <input type="text" class="nttu-form-control w-full font-mono text-xs" x-model="localParams.pmtBotSaveDir" placeholder="I:\My Drive\lichhoc">
+                </div>
+            </div>
+
+            <div>
+                <x-form-label icon="link" tone="blue">Link website KTNB (domain)</x-form-label>
+                <input type="text" class="nttu-form-control w-full" x-model="localParams.pmtBotDomain" placeholder="https://kiemtranoibo-ccks.ntt.edu.vn">
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <x-form-label icon="mail" tone="blue">Email đăng nhập web KTNB</x-form-label>
+                    <input type="email" class="nttu-form-control w-full" x-model="localParams.pmtBotWebEmail" placeholder="email@ntt.edu.vn">
+                </div>
+                <div>
+                    <x-form-label icon="key" tone="red">Mật khẩu web KTNB</x-form-label>
+                    <input type="password" class="nttu-form-control w-full" x-model="localParams.pmtBotWebPassword" placeholder="Mật khẩu tài khoản web...">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <x-form-label icon="folder" tone="indigo">Đường dẫn phần mềm PMT-EMS (AutoUpdate.exe)</x-form-label>
+                    <input type="text" class="nttu-form-control w-full font-mono text-xs" x-model="localParams.pmtBotExePath" placeholder="C:\Program Files (x86)\PMT-EMS\PMT-EMS Education\AutoUpdate.exe">
+                </div>
+                <div>
+                    <x-form-label icon="key" tone="red">Mật khẩu phần mềm PMT-EMS</x-form-label>
+                    <input type="password" class="nttu-form-control w-full" x-model="localParams.pmtBotPmtPassword" placeholder="Mật khẩu đăng nhập PMT-EMS...">
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-sm">
+                        <p class="font-semibold text-slate-800">Tạo & tải gói chạy <span class="font-mono text-[var(--nttu-primary)]">pmt_ems_bot.exe</span> theo cấu hình trên</p>
+                        <p class="text-xs text-slate-600 mt-0.5" x-show="pmtBotExeStatus?.exists" x-cloak>
+                            Trạng thái file <code>.exe</code> mẫu trên máy chủ:
+                            <span class="font-semibold text-emerald-700">Đã sẵn sàng</span>
+                            (<span x-text="pmtBotExeStatus.size_mb + ' MB'"></span> · cập nhật <span x-text="pmtBotExeStatus.updated_at"></span>)
+                        </p>
+                        <p class="text-xs text-amber-700 mt-0.5" x-show="!pmtBotExeStatus?.exists" x-cloak>
+                            Chưa có file <code>pmt_ems_bot.exe</code> mẫu trên máy chủ — bấm <strong>Tải lên file .exe mẫu</strong> (1 lần duy nhất) để kích hoạt nút tải gói <code>.zip</code>.
+                        </p>
+                    </div>
+                </div>
+
+                <div x-show="pmtBotUploading" x-cloak class="space-y-1">
+                    <div class="flex items-center justify-between text-xs font-medium text-blue-800">
+                        <span>Đang tải file pmt_ems_bot.exe mẫu lên máy chủ...</span>
+                        <span x-text="pmtBotUploadPercent + '%'"></span>
+                    </div>
+                    <div class="h-2 w-full overflow-hidden rounded-full bg-blue-200">
+                        <div class="h-full bg-[var(--nttu-primary)] transition-all duration-200" :style="'width: ' + pmtBotUploadPercent + '%'"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button"
+                        @click="downloadPmtBotPackage()"
+                        :disabled="pmtBotDownloading || pmtBotUploading || !pmtBotExeStatus?.exists"
+                        class="inline-flex items-center gap-2 rounded-lg bg-[var(--nttu-primary)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 disabled:opacity-50">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span x-text="pmtBotDownloading ? 'Đang đóng gói...' : 'Tạo & tải pmt_ems_bot.zip (.exe + cấu hình)'"></span>
+                    </button>
+
+                    <button type="button"
+                        @click="downloadPmtBotConfig()"
+                        :disabled="pmtBotDownloading || pmtBotUploading"
+                        class="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Chỉ tải bot_config.json</span>
+                    </button>
+
+                    <label x-show="canEdit" class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        :class="pmtBotUploading && 'pointer-events-none opacity-50'">
+                        <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        <span x-text="pmtBotExeStatus?.exists ? 'Cập nhật file .exe mẫu' : 'Tải lên file .exe mẫu'"></span>
+                        <input type="file" accept=".exe" class="hidden" @change="uploadPmtBotExe($event)">
+                    </label>
                 </div>
             </div>
 

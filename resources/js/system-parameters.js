@@ -43,6 +43,11 @@ export function registerSystemParameters(Alpine) {
         automationStatuses: config.automationStatuses || {},
         automationCronUrl: config.automationCronUrl || '',
         automationUrls: config.automationUrls || {},
+        pmtBotUrls: config.pmtBotUrls || {},
+        pmtBotExeStatus: config.pmtBotExeStatus || { exists: false, size_mb: null, updated_at: null },
+        pmtBotUploading: false,
+        pmtBotUploadPercent: 0,
+        pmtBotDownloading: false,
         runningAutomationTask: null,
         isRegeneratingToken: false,
         canEdit: config.canEdit !== false,
@@ -591,6 +596,95 @@ export function registerSystemParameters(Alpine) {
         resetPeriodTimeDefaults() {
             this.patchParam('periodTimeTable', JSON.stringify(this.defaultPeriodTimeTable()));
             this.showToast('Đã khôi phục khung giờ tiết học chuẩn NTTU. Nhấn "Lưu tất cả thay đổi" để áp dụng.', 'success');
+        },
+
+        async downloadPmtBotConfig() {
+            if (!this.pmtBotUrls?.downloadConfig) return;
+            this.pmtBotDownloading = true;
+            try {
+                if (this.isChanged && this.canEdit) {
+                    await this.save();
+                }
+                window.location.href = `${this.pmtBotUrls.downloadConfig}?t=${Date.now()}`;
+            } finally {
+                setTimeout(() => { this.pmtBotDownloading = false; }, 800);
+            }
+        },
+
+        async downloadPmtBotPackage() {
+            if (!this.pmtBotUrls?.downloadPackage) return;
+            if (!this.pmtBotExeStatus?.exists) {
+                this.showToast('Vui lòng tải lên file pmt_ems_bot.exe mẫu trước.', 'error');
+                return;
+            }
+            this.pmtBotDownloading = true;
+            try {
+                if (this.isChanged && this.canEdit) {
+                    await this.save();
+                }
+                window.location.href = `${this.pmtBotUrls.downloadPackage}?t=${Date.now()}`;
+            } finally {
+                setTimeout(() => { this.pmtBotDownloading = false; }, 1200);
+            }
+        },
+
+        async uploadPmtBotExe(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file || this.pmtBotUploading || !this.pmtBotUrls?.uploadExe) return;
+            if (!file.name.toLowerCase().endsWith('.exe')) {
+                this.showToast('Vui lòng chọn đúng tệp pmt_ems_bot.exe.', 'error');
+                return;
+            }
+
+            const CHUNK_SIZE = 4 * 1024 * 1024; // 4MB mỗi mảnh (an toàn dưới mức post_max_size=8M)
+            const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+            const uploadId = `exe_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+            this.pmtBotUploading = true;
+            this.pmtBotUploadPercent = 0;
+
+            try {
+                let lastPayload = null;
+                for (let idx = 0; idx < totalChunks; idx++) {
+                    const start = idx * CHUNK_SIZE;
+                    const end = Math.min(file.size, start + CHUNK_SIZE);
+                    const blob = file.slice(start, end);
+
+                    const fd = new FormData();
+                    fd.append('chunk', blob, `chunk_${idx}.part`);
+                    fd.append('chunk_index', String(idx));
+                    fd.append('total_chunks', String(totalChunks));
+                    fd.append('upload_id', uploadId);
+                    fd.append('filename', file.name);
+
+                    const res = await fetch(this.pmtBotUrls.uploadExe, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': this.csrfToken(),
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: fd,
+                    });
+                    const payload = await this.parseJsonResponse(res);
+                    if (!res.ok || !payload.success) {
+                        throw new Error(payload.message || `Lỗi tải lên ở mảnh ${idx + 1}/${totalChunks}.`);
+                    }
+                    lastPayload = payload;
+                    this.pmtBotUploadPercent = Math.round(((idx + 1) / totalChunks) * 100);
+                }
+
+                if (lastPayload?.status) {
+                    this.pmtBotExeStatus = lastPayload.status;
+                }
+                this.showToast(lastPayload?.message || 'Đã tải lên file pmt_ems_bot.exe mẫu thành công.', 'success');
+            } catch (error) {
+                this.showToast(error.message || 'Lỗi khi tải lên file pmt_ems_bot.exe.', 'error');
+            } finally {
+                this.pmtBotUploading = false;
+            }
         },
     }));
 }

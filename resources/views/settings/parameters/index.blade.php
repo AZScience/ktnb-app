@@ -13,5 +13,7 @@
     :automation-statuses="$automationStatuses"
     :automation-cron-url="$automationCronUrl"
     :automation-urls="$automationUrls"
+    :pmt-bot-urls="$pmtBotUrls"
+    :pmt-bot-exe-status="$pmtBotExeStatus"
 />
 @endsection

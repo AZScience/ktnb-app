@@ -260,6 +260,9 @@ Route::middleware(['auth', 'verified', 'route.permission'])->group(function () {
     Route::post('settings/parameters/verify/ai', [SystemParameterController::class, 'verifyAi'])->name('parameters.verify.ai');
     Route::post('settings/parameters/verify/email', [SystemParameterController::class, 'verifyEmail'])->name('parameters.verify.email');
     Route::post('settings/parameters/verify/lecturer-portal', [SystemParameterController::class, 'verifyLecturerPortal'])->name('parameters.verify.lecturer-portal');
+    Route::get('settings/parameters/pmt-bot/config', [SystemParameterController::class, 'downloadPmtBotConfig'])->name('parameters.pmt-bot.config');
+    Route::get('settings/parameters/pmt-bot/package', [SystemParameterController::class, 'downloadPmtBotPackage'])->name('parameters.pmt-bot.package');
+    Route::post('settings/parameters/pmt-bot/upload-exe', [SystemParameterController::class, 'uploadPmtBotExe'])->name('parameters.pmt-bot.upload-exe');
     Route::get('settings/parameters/automation/status', [AutomationController::class, 'status'])->name('parameters.automation.status');
     Route::post('settings/parameters/automation/run/{task}', [AutomationController::class, 'runTask'])->name('parameters.automation.run');
     Route::post('settings/parameters/automation/regenerate-token', [AutomationController::class, 'regenerateToken'])->name('parameters.automation.regenerate-token');
