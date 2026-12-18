@@ -505,6 +505,11 @@
                         <x-form-label icon="tag" tone="primary">Website</x-form-label>
                         <input type="url" class="nttu-form-control w-full" x-model="localParams.website" placeholder="https://ntt.edu.vn">
                     </div>
+                    <div class="md:col-span-2">
+                        <x-form-label icon="file-text" tone="blue">Nội dung chân trang (Footer / Bản quyền)</x-form-label>
+                        <input type="text" class="nttu-form-control w-full" x-model="localParams.footerText" placeholder="Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.">
+                        <p class="mt-1 text-xs text-gray-500">Dòng chữ hiển thị ở cuối tất cả các trang hệ thống.</p>
+                    </div>
                 </div>
             </section>
         </div>

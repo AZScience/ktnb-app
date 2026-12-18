@@ -123,7 +123,7 @@
             </main>
 
             <footer class="flex h-[55px] shrink-0 items-center justify-center border-t bg-white px-4 text-center text-[10px] text-gray-500 md:text-xs">
-                <span class="nttu-footer-text" data-i18n="Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.">Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.</span>
+                <span id="nttu-main-footer-text" class="nttu-footer-text">{{ $footerText ?? 'Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.' }}</span>
             </footer>
 
         </div>

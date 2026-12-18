@@ -78,6 +78,7 @@ class AppServiceProvider extends ServiceProvider
                     'headerTitleGradientColor2' => !empty($params['headerTitleGradientColor2']) ? $params['headerTitleGradientColor2'] : '#06b6d4',
                     'headerTitleAnimation' => !empty($params['headerTitleAnimation']) ? $params['headerTitleAnimation'] : 'none',
                     'headerTitleBadge' => !empty($params['headerTitleBadge']) ? $params['headerTitleBadge'] : 'none',
+                    'footerText' => !empty($params['footerText']) ? $params['footerText'] : 'Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.',
                     'employee' => null,
                     'employeePositionName' => null,
                 ]);
@@ -103,6 +104,7 @@ class AppServiceProvider extends ServiceProvider
                     $headerTitleGradientColor2 = !empty($params['headerTitleGradientColor2']) ? $params['headerTitleGradientColor2'] : '#06b6d4';
                     $headerTitleAnimation = !empty($params['headerTitleAnimation']) ? $params['headerTitleAnimation'] : 'none';
                     $headerTitleBadge = !empty($params['headerTitleBadge']) ? $params['headerTitleBadge'] : 'none';
+                    $footerText = !empty($params['footerText']) ? $params['footerText'] : 'Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.';
 
                     $employee = Employee::query()->where('user_id', auth()->id())->first()
                         ?? Employee::query()->where('email', auth()->user()->email)->first();
@@ -127,6 +129,7 @@ class AppServiceProvider extends ServiceProvider
                         'headerTitleGradientColor2',
                         'headerTitleAnimation',
                         'headerTitleBadge',
+                        'footerText',
                         'employee',
                         'employeePositionName'
                     );

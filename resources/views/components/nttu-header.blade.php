@@ -425,6 +425,10 @@
         (function() {
             window.nttuApplyHeaderTitle = function(params) {
                 if (!params) return;
+                const footerEl = document.getElementById('nttu-main-footer-text');
+                if (footerEl && typeof params.footerText === 'string') {
+                    footerEl.textContent = params.footerText.trim() || 'Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.';
+                }
                 const containerEl = document.getElementById('nttu-main-header-title-container');
                 let titleEl = document.getElementById('nttu-main-header-title');
                 if (!containerEl || !titleEl) return;

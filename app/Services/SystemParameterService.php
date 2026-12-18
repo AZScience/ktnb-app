@@ -58,6 +58,7 @@ class SystemParameterService
         'headerTitleGradientColor2',
         'headerTitleAnimation',
         'headerTitleBadge',
+        'footerText',
         'autoMasterEnabled',
         'autoCronToken',
         'autoNotifyChannel',
@@ -253,6 +254,7 @@ class SystemParameterService
             'headerTitleGradientColor2' => '#06b6d4',
             'headerTitleAnimation' => 'none',
             'headerTitleBadge' => 'none',
+            'footerText' => 'Bản quyền © 2026 thuộc về Đại học Nguyễn Tất Thành - Phòng Kiểm tra Nội bộ. All rights reserved.',
             // Tự động hóa — Chung
             'autoMasterEnabled' => '0',
             'autoCronToken' => '',
