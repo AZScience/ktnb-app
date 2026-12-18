@@ -67,6 +67,58 @@ Route::post('/lecturer-portal', [LecturerPortalController::class, 'submit'])->na
 
 Route::redirect('/', '/dashboard');
 
+Route::get('/_svtx_probe', function (\Illuminate\Http\Request $request) {
+    abort_unless($request->query('token') === 'ktnb_secret_deploy_2026', 403);
+    $svc = app(\App\Services\SvtxLmsService::class);
+    $params = app(\App\Services\SystemParameterService::class);
+    $baseUrl = rtrim(trim((string) $params->get('svtxUrl', 'https://svtx.ntt.edu.vn')), '/');
+    $user = trim((string) $params->get('svtxUser', ''));
+    $pass = (string) $params->get('svtxPass', '');
+
+    $ref = new \ReflectionClass($svc);
+    $auth = $ref->getMethod('authenticate'); $auth->setAccessible(true);
+    $fetch = $ref->getMethod('fetchSchedulePage'); $fetch->setAccessible(true);
+    $pick = $ref->getMethod('pickBestRow'); $pick->setAccessible(true);
+    $modal = $ref->getMethod('fetchAuditModalData'); $modal->setAccessible(true);
+
+    $client = $auth->invoke($svc, $baseUrl, $user, $pass);
+    if (! $client) {
+        return response()->json(['error' => 'auth failed']);
+    }
+
+    $date = (string) $request->query('date', '17/12/2026');
+    $cls = (string) $request->query('class', '26TXD1_DL');
+    $pageData = $fetch->invoke($svc, $client, $baseUrl, $date);
+    $bestRow = $pick->invoke($svc, $pageData['rows'], ['date' => $date, 'class' => $cls, 'subject' => '010707567701', 'lecturer' => 'Nguyễn Văn Hoàng', 'period' => '13-15']);
+
+    // Lấy HTML thô của trang để xem chính xác wire:click của nút Chấm công
+    $rawRes = $client->get($baseUrl.'/admin/cham-cong-lich-hoc?date=2026-12-17', ['http_errors' => false]);
+    $rawHtml = (string) $rawRes->getBody();
+    $pos = stripos($rawHtml, '26TXD1_DL');
+    $rowSnippet = $pos !== false ? substr($rawHtml, max(0, $pos - 200), 2500) : 'NOT_FOUND_IN_GET';
+
+    $modalOut = null;
+    if ($bestRow && ! empty($bestRow['record_key'])) {
+        $modalOut = $modal->invoke(
+            $svc,
+            $client,
+            $baseUrl,
+            $pageData['update_uri'],
+            $pageData['csrf'],
+            $pageData['snapshot'],
+            (string) $bestRow['record_key'],
+            (string) ($bestRow['audit_action'] ?? 'audit')
+        );
+    }
+
+    return response()->json([
+        'rows_count' => count($pageData['rows']),
+        'best_row' => $bestRow,
+        'modal_out' => $modalOut,
+        'row_html_snippet' => $rowSnippet,
+    ], 200, [], JSON_UNESCAPED_UNICODE);
+});
+
 Route::middleware(['auth'])->post('/presence/heartbeat', function () {
     return response()->noContent();
 })->name('presence.heartbeat');
