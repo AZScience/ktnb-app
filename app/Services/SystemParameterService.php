@@ -169,7 +169,7 @@ class SystemParameterService
      */
     public function buildPmtBotConfig(): array
     {
-        $all = $this->all(false);
+        $all = $this->buildAllParams();
         $targetDate = in_array((string) ($all['pmtBotTargetDate'] ?? ''), ['today', 'tomorrow'], true)
             ? (string) $all['pmtBotTargetDate']
             : 'tomorrow';
