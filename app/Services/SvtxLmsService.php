@@ -376,22 +376,11 @@ class SvtxLmsService
         }
 
         // Nếu SVTX đang hiển thị khác ngày yêu cầu (do Filament lọc ngày bằng Livewire property/tableFilters thay vì ?date=...)
-        // hoặc đang phân trang nhỏ -> tự động gửi Livewire update để chuyển đúng ngày & mở rộng số dòng/trang.
-        if ($snapshot !== null && $csrf !== '') {
+        // -> tự động gửi Livewire update để chuyển đúng ngày.
+        if ($snapshot !== null && $csrf !== '' && $isoDate !== '') {
             $snapArr = json_decode($snapshot, true);
             $snapData = is_array($snapArr['data'] ?? null) ? $snapArr['data'] : [];
-            $updates = [];
-
-            if ($isoDate !== '') {
-                $updates = array_merge($updates, $this->findDateUpdatePaths($snapData, $isoDate));
-            }
-
-            if (array_key_exists('tableRecordsPerPage', $snapData)) {
-                $perPage = $snapData['tableRecordsPerPage'];
-                if (is_numeric($perPage) && (int) $perPage < 50) {
-                    $updates['tableRecordsPerPage'] = 50;
-                }
-            }
+            $updates = $this->findDateUpdatePaths($snapData, $isoDate);
 
             if (! empty($updates)) {
                 $lwUpdated = $this->postLivewireUpdate($client, $baseUrl, $updateUri, $csrf, $snapshot, $updates);
@@ -472,16 +461,15 @@ class SvtxLmsService
                 if (! $vaoPhongUrl && preg_match('/href="([^"]*\/vao-phong[^"]*)"/i', $tdHtml, $mHref)) {
                     $vaoPhongUrl = html_entity_decode($mHref[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 }
-                if (! $recordKey) {
-                    if (preg_match('/mountAction\s*\(\s*[\'"]([A-Za-z0-9_\-]+)[\'"]\s*,[\s\S]*?recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mActKey)) {
-                        $auditAction = $mActKey[1];
-                        $recordKey = $mActKey[2];
-                    } elseif (preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
-                        $recordKey = $mKey[1];
-                    } elseif (preg_match('/mountTableAction\s*\(\s*[\'"]([A-Za-z0-9_\-]+)[\'"]\s*,\s*[\'"]?([A-Za-z0-9_\-]+)[\'"]?\s*\)/i', $tdHtml, $mKey2)) {
-                        $auditAction = $mKey2[1];
-                        $recordKey = $mKey2[2];
-                    }
+                // Ưu tiên bắt đúng recordKey của nút action 'audit' (chấm công)
+                if (preg_match('/(?:mountAction|mountTableAction)\s*\(\s*(?:\\\\u0027|&#039;|&apos;|[\'"])audit(?:\\\\u0027|&#039;|&apos;|[\'"])[\s\S]{0,200}?recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")(\d+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mAuditKey)) {
+                    $auditAction = 'audit';
+                    $recordKey = $mAuditKey[1];
+                } elseif (! $recordKey && preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")(\d+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
+                    $recordKey = $mKey[1];
+                } elseif (! $recordKey && preg_match('/mountTableAction\s*\(\s*[\'"]audit[\'"]\s*,\s*[\'"]?(\d+)[\'"]?\s*\)/i', $tdHtml, $mKey2)) {
+                    $auditAction = 'audit';
+                    $recordKey = $mKey2[1];
                 }
             }
 
@@ -677,17 +665,17 @@ class SvtxLmsService
         $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
         $actionName = trim($actionName) !== '' ? trim($actionName) : 'audit';
 
-        // Thử lần lượt các chuẩn gọi modal action của Filament (v4 mountAction với []/{} và v3 mountTableAction)
+        // Thử lần lượt các chuẩn gọi modal action của Filament (ưu tiên chuẩn {} đã kiểm chứng trên SVTX)
         $callAttempts = [
             [
                 'path' => '',
                 'method' => 'mountAction',
-                'params' => [$actionName, [], ['recordKey' => $recordKey, 'table' => true]],
+                'params' => [$actionName, (object) [], ['recordKey' => $recordKey, 'table' => true]],
             ],
             [
                 'path' => '',
                 'method' => 'mountAction',
-                'params' => [$actionName, (object) [], ['recordKey' => $recordKey, 'table' => true]],
+                'params' => [$actionName, [], ['recordKey' => $recordKey, 'table' => true]],
             ],
             [
                 'path' => '',
@@ -743,9 +731,17 @@ class SvtxLmsService
             return ['result' => null, 'deficiency_types' => [], 'deficiency_note' => '', 'google_meet' => ''];
         }
 
-        // Tầng 1: bung toàn bộ Livewire snapshot data rồi tìm đệ quy đúng mảng form data chấm công
-        $unwrappedSnapData = $this->unwrapLivewireValue($newSnap['data'] ?? []);
-        $formData = is_array($unwrappedSnapData) ? $this->findAuditFormData($unwrappedSnapData) : [];
+        // Tầng 1: ưu tiên cấu trúc Filament v4 đã kiểm chứng trên SVTX, sau đó fallback tìm đệ quy
+        $directFormData = $newSnap['data']['mountedActions'][0][0]['data'][0] ?? null;
+        if (is_array($directFormData) && ! empty($directFormData)) {
+            $formData = $this->unwrapLivewireValue($directFormData);
+            if (! is_array($formData)) {
+                $formData = [];
+            }
+        } else {
+            $unwrappedSnapData = $this->unwrapLivewireValue($newSnap['data'] ?? []);
+            $formData = is_array($unwrappedSnapData) ? $this->findAuditFormData($unwrappedSnapData) : [];
+        }
 
         $result = isset($formData['result']) && is_scalar($formData['result']) ? (string) $formData['result'] : null;
         $deficiencyNote = isset($formData['deficiency_note']) && is_scalar($formData['deficiency_note'])
@@ -958,6 +954,17 @@ class SvtxLmsService
 
                 if ($cb->hasAttribute('checked')) {
                     $checkedLabels[] = $lbl;
+                }
+            }
+        }
+
+        // Fallback regex trực tiếp theo chuẩn Filament CheckboxList nếu DOMDocument bỏ sót
+        if (empty($labelMap) && preg_match_all('/<input[^>]*type="checkbox"[^>]*value="([^"]+)"[^>]*>[\s\S]{0,400}?<span[^>]*>([\s\S]*?)<\/span>/i', $modalHtml, $mCb, PREG_SET_ORDER)) {
+            foreach ($mCb as $cb) {
+                $val = trim($cb[1]);
+                $lbl = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($cb[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                if ($val !== '' && $lbl !== '') {
+                    $labelMap[$val] = $lbl;
                 }
             }
         }
