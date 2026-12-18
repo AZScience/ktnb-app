@@ -26,6 +26,9 @@ class ScheduleReminder extends Model
         'remind_at',
         'status',
         'notify_type',
+        'lead_minutes',
+        'repeat_enabled',
+        'repeat_interval_minutes',
         'notified_at',
     ];
 
@@ -34,6 +37,9 @@ class ScheduleReminder extends Model
         return [
             'remind_at' => 'datetime',
             'notified_at' => 'datetime',
+            'lead_minutes' => 'integer',
+            'repeat_enabled' => 'boolean',
+            'repeat_interval_minutes' => 'integer',
         ];
     }
 
@@ -56,7 +62,7 @@ class ScheduleReminder extends Model
             return true;
         }
 
-        if (Cache::get('schedule_reminders:table_ready_v2') === true) {
+        if (Cache::get('schedule_reminders:table_ready_v3') === true) {
             self::$tableEnsured = true;
 
             return true;
@@ -78,6 +84,9 @@ class ScheduleReminder extends Model
                     $table->timestamp('remind_at')->index();
                     $table->string('status', 20)->default('pending')->index();
                     $table->string('notify_type', 20)->default('both');
+                    $table->unsignedSmallInteger('lead_minutes')->default(5);
+                    $table->boolean('repeat_enabled')->default(true);
+                    $table->unsignedSmallInteger('repeat_interval_minutes')->default(5);
                     $table->timestamp('notified_at')->nullable();
                     $table->timestamps();
 
@@ -96,14 +105,31 @@ class ScheduleReminder extends Model
                         ]);
                     }
                 }
-            } elseif (! Schema::hasColumn('schedule_reminders', 'notify_type')) {
-                Schema::table('schedule_reminders', function (Blueprint $table) {
-                    $table->string('notify_type', 20)->default('both')->after('status');
-                });
+            } else {
+                if (! Schema::hasColumn('schedule_reminders', 'notify_type')) {
+                    Schema::table('schedule_reminders', function (Blueprint $table) {
+                        $table->string('notify_type', 20)->default('both')->after('status');
+                    });
+                }
+                if (! Schema::hasColumn('schedule_reminders', 'lead_minutes')) {
+                    Schema::table('schedule_reminders', function (Blueprint $table) {
+                        $table->unsignedSmallInteger('lead_minutes')->default(5)->after('notify_type');
+                    });
+                }
+                if (! Schema::hasColumn('schedule_reminders', 'repeat_enabled')) {
+                    Schema::table('schedule_reminders', function (Blueprint $table) {
+                        $table->boolean('repeat_enabled')->default(true)->after('lead_minutes');
+                    });
+                }
+                if (! Schema::hasColumn('schedule_reminders', 'repeat_interval_minutes')) {
+                    Schema::table('schedule_reminders', function (Blueprint $table) {
+                        $table->unsignedSmallInteger('repeat_interval_minutes')->default(5)->after('repeat_enabled');
+                    });
+                }
             }
 
             self::$tableEnsured = true;
-            Cache::put('schedule_reminders:table_ready_v2', true, 3600);
+            Cache::put('schedule_reminders:table_ready_v3', true, 3600);
 
             return true;
         } catch (\Throwable) {
@@ -167,6 +193,9 @@ class ScheduleReminder extends Model
             'remind_at_display' => $this->remind_at?->format('H:i d/m/Y'),
             'status' => $this->status,
             'notify_type' => $this->notify_type ?: 'both',
+            'lead_minutes' => $this->lead_minutes !== null ? (int) $this->lead_minutes : 5,
+            'repeat_enabled' => $this->repeat_enabled !== null ? (bool) $this->repeat_enabled : true,
+            'repeat_interval_minutes' => max(1, (int) ($this->repeat_interval_minutes ?: 5)),
             'is_due' => $this->remind_at ? $this->remind_at->lte(now()) : false,
             'target_url' => $this->targetUrl(),
         ];

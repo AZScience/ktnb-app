@@ -26,6 +26,9 @@ return new class extends Migration
             $table->timestamp('remind_at')->index();
             $table->string('status', 20)->default('pending')->index();
             $table->string('notify_type', 20)->default('both');
+            $table->unsignedSmallInteger('lead_minutes')->default(5);
+            $table->boolean('repeat_enabled')->default(true);
+            $table->unsignedSmallInteger('repeat_interval_minutes')->default(5);
             $table->timestamp('notified_at')->nullable();
             $table->timestamps();
 

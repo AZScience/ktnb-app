@@ -100,6 +100,9 @@ class ScheduleReminderController extends Controller
             'custom_time' => ['nullable', 'string', 'regex:/^\d{1,2}:\d{2}$/'],
             'remind_at' => 'nullable|string|max:40',
             'notify_type' => 'nullable|string|in:both,popup,header',
+            'lead_minutes' => 'nullable|integer|min:0|max:120',
+            'repeat_enabled' => 'nullable|boolean',
+            'repeat_interval_minutes' => 'nullable|integer|min:1|max:120',
         ]);
 
         $schedule = DailySchedule::query()->find($data['schedule_id']);
@@ -113,6 +116,17 @@ class ScheduleReminderController extends Controller
             ->first();
 
         $mode = $data['mode'] ?? 'period_start';
+        $leadMinutes = array_key_exists('lead_minutes', $data) && $data['lead_minutes'] !== null
+            ? (int) $data['lead_minutes']
+            : ($existing?->lead_minutes !== null ? (int) $existing->lead_minutes : 5);
+        $repeatEnabled = array_key_exists('repeat_enabled', $data) && $data['repeat_enabled'] !== null
+            ? (bool) $data['repeat_enabled']
+            : ($existing?->repeat_enabled !== null ? (bool) $existing->repeat_enabled : true);
+        $repeatInterval = array_key_exists('repeat_interval_minutes', $data) && $data['repeat_interval_minutes'] !== null
+            ? max(1, (int) $data['repeat_interval_minutes'])
+            : max(1, (int) ($existing?->repeat_interval_minutes ?: 5));
+
+        $data['lead_minutes'] = $leadMinutes;
         $remindAt = ($mode === 'keep_time' && $existing?->remind_at)
             ? $existing->remind_at->copy()
             : $this->resolveRemindAt($schedule, $mode, $data);
@@ -144,6 +158,9 @@ class ScheduleReminderController extends Controller
                 'remind_at' => $remindAt,
                 'status' => 'pending',
                 'notify_type' => $notifyType,
+                'lead_minutes' => $leadMinutes,
+                'repeat_enabled' => $repeatEnabled,
+                'repeat_interval_minutes' => $repeatInterval,
                 'notified_at' => null,
             ],
         );
@@ -289,17 +306,23 @@ class ScheduleReminderController extends Controller
             }
         }
 
-        // Mặc định: giờ bắt đầu của tiết đầu tiên trong bảng cấu hình Tiết học
+        // Mặc định: giờ bắt đầu của tiết đầu tiên trừ đi số phút báo trước (mặc định 5 phút)
         $firstPeriod = $this->extractFirstPeriod($schedule->period);
         $table = $this->parameters->getPeriodTimeTable();
         $startHm = ($firstPeriod !== null && isset($table[(string) $firstPeriod]['start']))
             ? (string) $table[(string) $firstPeriod]['start']
             : null;
+        $leadMinutes = max(0, min(120, (int) ($data['lead_minutes'] ?? 5)));
 
         if ($startHm && preg_match('/^(\d{1,2}):(\d{2})$/', $startHm, $m)) {
-            $candidate = $scheduleDate->copy()->setTime((int) $m[1], (int) $m[2], 0);
+            $periodStart = $scheduleDate->copy()->setTime((int) $m[1], (int) $m[2], 0);
+            $candidate = $periodStart->copy()->subMinutes($leadMinutes);
             if ($candidate->greaterThan($now)) {
                 return $candidate;
+            }
+            if ($periodStart->greaterThan($now)) {
+                // Đang nằm trong khoảng trước giờ học (ví dụ còn 3 phút nữa vào tiết) -> nhắc ngay đúng giờ vào tiết hoặc sau 1 phút
+                return $periodStart;
             }
 
             // Nếu đã qua giờ bắt đầu tiết học, nhắc lại sau 15 phút để tránh bật ngay lập tức khi đang mở form

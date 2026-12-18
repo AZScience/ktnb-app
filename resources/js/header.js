@@ -44,7 +44,7 @@ export function registerHeader(Alpine) {
         pollTimer: null,
 
         get dueHeaderReminderCount() {
-            return (this.headerReminders || []).filter((r) => r.is_due).length;
+            return (this.headerReminders || []).length;
         },
 
         get totalBellCount() {
@@ -168,7 +168,7 @@ export function registerHeader(Alpine) {
         },
 
         async refreshHeaderReminders() {
-            const url = this.routes.reminders || '/schedule-reminders';
+            const url = this.routes.reminders || '/schedule-reminders/due';
             try {
                 const res = await fetch(url, {
                     credentials: 'same-origin',
@@ -177,9 +177,59 @@ export function registerHeader(Alpine) {
                 if (!res.ok) return;
                 const data = await res.json();
                 const all = Array.isArray(data?.reminders) ? data.reminders : [];
-                this.headerReminders = all.filter((r) => (r.notify_type || 'both') !== 'popup');
+                const visible = all.filter((r) => (r.notify_type || 'both') !== 'popup');
+                this.headerReminders = visible;
+                this.maybeAlertHeaderOnlyReminders(visible);
             } catch {
                 // ignore
+            }
+        },
+
+        maybeAlertHeaderOnlyReminders(list) {
+            const headerOnly = (list || []).filter((r) => (r.notify_type || 'both') === 'header');
+            if (headerOnly.length === 0) return;
+            const STORE_KEY = 'nttu_header_reminders_alert_ts';
+            let map = {};
+            try {
+                map = JSON.parse(sessionStorage.getItem(STORE_KEY) || '{}') || {};
+            } catch {
+                map = {};
+            }
+            const now = Date.now();
+            let shouldRing = false;
+            for (const rem of headerOnly) {
+                const token = `${rem.id}:${rem.remind_at}`;
+                const lastTs = Number(map[token] || 0);
+                const repeatEnabled = rem.repeat_enabled !== false;
+                const intervalMs = Math.max(1, Number(rem.repeat_interval_minutes) || 5) * 60 * 1000;
+                if (!lastTs || (repeatEnabled && (now - lastTs) >= intervalMs)) {
+                    map[token] = now;
+                    shouldRing = true;
+                }
+            }
+            if (shouldRing) {
+                try {
+                    sessionStorage.setItem(STORE_KEY, JSON.stringify(map));
+                } catch {}
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    const ctx = new AudioCtx();
+                    const t0 = ctx.currentTime;
+                    [880, 1174.66].forEach((freq, i) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, t0 + i * 0.16);
+                        gain.gain.setValueAtTime(0.001, t0 + i * 0.16);
+                        gain.gain.exponentialRampToValueAtTime(0.07, t0 + i * 0.16 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t0 + i * 0.16 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(t0 + i * 0.16);
+                        osc.stop(t0 + i * 0.16 + 0.28);
+                    });
+                } catch {}
             }
         },
 

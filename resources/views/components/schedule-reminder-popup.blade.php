@@ -23,8 +23,9 @@
                         <p class="truncate text-[11px] text-amber-700" x-text="rem.module_title"></p>
                     </div>
                 </div>
-                <button type="button" @click="dismiss(rem)" :disabled="busyId === rem.id"
-                    class="rounded p-1 text-gray-400 hover:bg-amber-100 hover:text-gray-700" title="Tắt nhắc nhở">
+                <button type="button" @click="hideTemporarily(rem)" :disabled="busyId === rem.id"
+                    class="rounded p-1 text-gray-400 hover:bg-amber-100 hover:text-gray-700"
+                    :title="rem.repeat_enabled ? ('Tạm ẩn — sẽ báo lại sau ' + (rem.repeat_interval_minutes || 5) + ' phút') : 'Ẩn thông báo'">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
@@ -65,20 +66,22 @@
 
 <script>
     window.nttuScheduleReminderWidget = function () {
-        const SEEN_KEY = 'nttu_schedule_reminders_notified';
+        const ALERT_TS_KEY = 'nttu_schedule_reminders_alert_ts';
         return {
             reminders: [],
+            hiddenTokens: {},
             showAll: false,
             busyId: null,
             _timer: null,
 
             get visibleReminders() {
-                return this.showAll ? this.reminders : this.reminders.slice(0, 3);
+                const shown = this.reminders.filter((r) => !this.hiddenTokens[`${r.id}:${r.remind_at}`]);
+                return this.showAll ? shown : shown.slice(0, 3);
             },
 
             init() {
                 setTimeout(() => this.fetchDue(), 3000);
-                this._timer = window.setInterval(() => this.fetchDue(), 30000);
+                this._timer = window.setInterval(() => this.fetchDue(), 20000);
                 document.addEventListener('visibilitychange', () => {
                     if (document.visibilityState === 'visible') {
                         this.fetchDue();
@@ -87,19 +90,26 @@
                 window.addEventListener('nttu-reminders-changed', () => this.fetchDue());
             },
 
-            readSeenSet() {
+            readAlertMap() {
                 try {
-                    const arr = JSON.parse(sessionStorage.getItem(SEEN_KEY) || '[]');
-                    return new Set(Array.isArray(arr) ? arr : []);
+                    const obj = JSON.parse(sessionStorage.getItem(ALERT_TS_KEY) || '{}');
+                    return obj && typeof obj === 'object' ? obj : {};
                 } catch (_) {
-                    return new Set();
+                    return {};
                 }
             },
 
-            writeSeenSet(set) {
+            writeAlertMap(map) {
                 try {
-                    sessionStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(set).slice(-100)));
+                    const entries = Object.entries(map).slice(-100);
+                    sessionStorage.setItem(ALERT_TS_KEY, JSON.stringify(Object.fromEntries(entries)));
                 } catch (_) {}
+            },
+
+            hideTemporarily(rem) {
+                if (!rem?.id) return;
+                const token = `${rem.id}:${rem.remind_at}`;
+                this.hiddenTokens = { ...this.hiddenTokens, [token]: true };
             },
 
             playChime() {
@@ -155,18 +165,28 @@
                     const data = await res.json();
                     const rawList = Array.isArray(data?.reminders) ? data.reminders : [];
                     const list = rawList.filter((r) => (r.notify_type || 'both') !== 'header');
-                    const seen = this.readSeenSet();
-                    let hasNew = false;
+                    const alertMap = this.readAlertMap();
+                    const now = Date.now();
+                    let shouldRing = false;
+                    const nextHidden = { ...this.hiddenTokens };
+
                     for (const rem of list) {
                         const token = `${rem.id}:${rem.remind_at}`;
-                        if (!seen.has(token)) {
-                            seen.add(token);
-                            hasNew = true;
+                        const lastTs = Number(alertMap[token] || 0);
+                        const repeatEnabled = rem.repeat_enabled !== false;
+                        const intervalMs = Math.max(1, Number(rem.repeat_interval_minutes) || 5) * 60 * 1000;
+
+                        if (!lastTs || (repeatEnabled && (now - lastTs) >= intervalMs)) {
+                            alertMap[token] = now;
+                            delete nextHidden[token];
+                            shouldRing = true;
                             this.notifyDesktop(rem);
                         }
                     }
-                    if (hasNew) {
-                        this.writeSeenSet(seen);
+
+                    this.hiddenTokens = nextHidden;
+                    if (shouldRing) {
+                        this.writeAlertMap(alertMap);
                         this.playChime();
                     }
                     this.reminders = list;

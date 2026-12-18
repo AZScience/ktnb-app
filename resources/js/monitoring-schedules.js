@@ -493,6 +493,24 @@ export function monitoringSchedulesPage(config) {
         reminderNotifyType: (() => {
             try { return localStorage.getItem('nttu_reminder_notify_type') || 'both'; } catch { return 'both'; }
         })(),
+        reminderLeadMinutes: (() => {
+            try {
+                const v = parseInt(localStorage.getItem('nttu_reminder_lead_minutes') ?? '5', 10);
+                return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 5;
+            } catch { return 5; }
+        })(),
+        reminderRepeatEnabled: (() => {
+            try {
+                const v = localStorage.getItem('nttu_reminder_repeat_enabled');
+                return v === null ? true : v === '1';
+            } catch { return true; }
+        })(),
+        reminderRepeatInterval: (() => {
+            try {
+                const v = parseInt(localStorage.getItem('nttu_reminder_repeat_interval') ?? '5', 10);
+                return Number.isFinite(v) && v >= 1 && v <= 120 ? v : 5;
+            } catch { return 5; }
+        })(),
         columns: moduleColumns,
         columnOrder: moduleColumnOrder,
         columnIconPaths,
@@ -604,14 +622,21 @@ export function monitoringSchedulesPage(config) {
 
         syncReminderCustomTime() {
             const rem = this.activeFormReminder;
-            if (rem?.notify_type) {
-                this.reminderNotifyType = rem.notify_type;
+            if (rem) {
+                this.reminderNotifyType = rem.notify_type || 'both';
+                this.reminderLeadMinutes = Number.isFinite(Number(rem.lead_minutes)) ? Number(rem.lead_minutes) : 5;
+                this.reminderRepeatEnabled = rem.repeat_enabled !== undefined ? !!rem.repeat_enabled : true;
+                this.reminderRepeatInterval = Math.max(1, Number(rem.repeat_interval_minutes) || 5);
             } else {
                 try {
                     this.reminderNotifyType = localStorage.getItem('nttu_reminder_notify_type') || 'both';
-                } catch (_) {
-                    this.reminderNotifyType = 'both';
-                }
+                    const lm = parseInt(localStorage.getItem('nttu_reminder_lead_minutes') ?? '5', 10);
+                    this.reminderLeadMinutes = Number.isFinite(lm) && lm >= 0 && lm <= 120 ? lm : 5;
+                    const re = localStorage.getItem('nttu_reminder_repeat_enabled');
+                    this.reminderRepeatEnabled = re === null ? true : re === '1';
+                    const ri = parseInt(localStorage.getItem('nttu_reminder_repeat_interval') ?? '5', 10);
+                    this.reminderRepeatInterval = Number.isFinite(ri) && ri >= 1 && ri <= 120 ? ri : 5;
+                } catch (_) {}
             }
             if (rem?.remind_at_hm) {
                 this.reminderCustomTime = rem.remind_at_hm;
@@ -624,6 +649,23 @@ export function monitoringSchedulesPage(config) {
                 return;
             }
             this.reminderCustomTime = '';
+        },
+
+        async updateReminderPreferences(recalculatePeriodTime = false) {
+            const lead = Math.max(0, Math.min(120, parseInt(this.reminderLeadMinutes, 10) || 0));
+            const interval = Math.max(1, Math.min(120, parseInt(this.reminderRepeatInterval, 10) || 5));
+            const repeat = !!this.reminderRepeatEnabled;
+            this.reminderLeadMinutes = lead;
+            this.reminderRepeatInterval = interval;
+            this.reminderRepeatEnabled = repeat;
+            try {
+                localStorage.setItem('nttu_reminder_lead_minutes', String(lead));
+                localStorage.setItem('nttu_reminder_repeat_enabled', repeat ? '1' : '0');
+                localStorage.setItem('nttu_reminder_repeat_interval', String(interval));
+            } catch (_) {}
+            if (this.reminderEnabled) {
+                await this.saveScheduleReminder(recalculatePeriodTime ? 'period_start' : 'keep_time');
+            }
         },
 
         async changeReminderNotifyType(nextType) {
@@ -679,6 +721,9 @@ export function monitoringSchedulesPage(config) {
                     module: this.module,
                     mode,
                     notify_type: this.reminderNotifyType || 'both',
+                    lead_minutes: Math.max(0, Math.min(120, parseInt(this.reminderLeadMinutes, 10) || 0)),
+                    repeat_enabled: !!this.reminderRepeatEnabled,
+                    repeat_interval_minutes: Math.max(1, Math.min(120, parseInt(this.reminderRepeatInterval, 10) || 5)),
                 };
                 if (mode === 'offset_minutes') {
                     payload.offset_minutes = Number(offsetMinutes || 15);

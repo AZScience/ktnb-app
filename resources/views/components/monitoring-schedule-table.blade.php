@@ -656,27 +656,57 @@
                 </div>
             </div>
             <div x-show="reminderEnabled && (modalMode === 'edit' || modalMode === 'view') && form.id" x-cloak
-                class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/90 px-6 py-2 text-xs text-amber-900">
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-medium text-amber-800">Giờ nhắc:</span>
-                    <button type="button" x-show="periodStartHint" x-cloak
-                        @click="saveScheduleReminder('period_start')"
-                        :disabled="reminderSaving"
-                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-                        x-text="'Đến giờ ' + periodStartHint"></button>
-                    <button type="button" @click="saveScheduleReminder('offset_minutes', 15)" :disabled="reminderSaving"
-                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+15p</button>
-                    <button type="button" @click="saveScheduleReminder('offset_minutes', 30)" :disabled="reminderSaving"
-                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+30p</button>
-                    <button type="button" @click="saveScheduleReminder('offset_minutes', 60)" :disabled="reminderSaving"
-                        class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+1 giờ</button>
-                    <label class="inline-flex items-center gap-1 ml-1">
-                        <span class="text-amber-700">Tùy chọn:</span>
-                        <input type="time" x-model="reminderCustomTime" @change="saveScheduleReminder('custom')" :disabled="reminderSaving"
-                            class="h-7 rounded border border-amber-300 bg-white px-1.5 text-xs text-gray-800 focus:border-amber-500 focus:ring-amber-500">
+                class="space-y-2 border-b border-amber-200 bg-amber-50/90 px-6 py-2.5 text-xs text-amber-900">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-medium text-amber-800">Giờ nhắc:</span>
+                        <button type="button" x-show="periodStartHint" x-cloak
+                            @click="saveScheduleReminder('period_start')"
+                            :disabled="reminderSaving"
+                            class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                            x-text="'Theo ' + periodStartHint"></button>
+                        <button type="button" @click="saveScheduleReminder('offset_minutes', 15)" :disabled="reminderSaving"
+                            class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+15p</button>
+                        <button type="button" @click="saveScheduleReminder('offset_minutes', 30)" :disabled="reminderSaving"
+                            class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+30p</button>
+                        <button type="button" @click="saveScheduleReminder('offset_minutes', 60)" :disabled="reminderSaving"
+                            class="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">+1 giờ</button>
+                        <label class="inline-flex items-center gap-1 ml-1">
+                            <span class="text-amber-700">Tùy chọn:</span>
+                            <input type="time" x-model="reminderCustomTime" @change="saveScheduleReminder('custom')" :disabled="reminderSaving"
+                                class="h-7 rounded border border-amber-300 bg-white px-1.5 text-xs text-gray-800 focus:border-amber-500 focus:ring-amber-500">
+                        </label>
+                    </div>
+                    <span class="text-[11px] font-medium text-amber-800" x-text="reminderSaving ? 'Đang lưu...' : (activeFormReminder?.remind_at_display ? ('Sẽ báo lúc ' + activeFormReminder.remind_at_display) : '')"></span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-amber-200/70 pt-2">
+                    <label class="inline-flex items-center gap-1.5">
+                        <span class="text-amber-800 font-medium">Báo trước:</span>
+                        <input type="number" min="0" max="120" step="1"
+                            x-model.number="reminderLeadMinutes"
+                            @change="updateReminderPreferences(true)"
+                            :disabled="reminderSaving"
+                            class="h-7 w-16 rounded border border-amber-300 bg-white px-2 text-xs text-center font-semibold text-gray-800 focus:border-amber-500 focus:ring-amber-500">
+                        <span class="text-amber-700">phút</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                        <input type="checkbox"
+                            x-model="reminderRepeatEnabled"
+                            @change="updateReminderPreferences(false)"
+                            :disabled="reminderSaving"
+                            class="h-3.5 w-3.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+                        <span class="text-amber-900 font-medium">Báo lặp lại cho đến khi Tắt</span>
+                    </label>
+                    <label x-show="reminderRepeatEnabled" x-cloak class="inline-flex items-center gap-1.5">
+                        <span class="text-amber-800">Khoảng cách:</span>
+                        <input type="number" min="1" max="120" step="1"
+                            x-model.number="reminderRepeatInterval"
+                            @change="updateReminderPreferences(false)"
+                            :disabled="reminderSaving"
+                            class="h-7 w-16 rounded border border-amber-300 bg-white px-2 text-xs text-center font-semibold text-gray-800 focus:border-amber-500 focus:ring-amber-500">
+                        <span class="text-amber-700">phút / lần</span>
                     </label>
                 </div>
-                <span class="text-[11px] text-amber-700" x-text="reminderSaving ? 'Đang lưu...' : (activeFormReminder?.remind_at_display ? ('Sẽ nhắc lúc ' + activeFormReminder.remind_at_display) : '')"></span>
             </div>
             <button type="button" class="absolute right-4 top-4 rounded-sm text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300" @click="closeModal()" aria-label="Đóng">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>

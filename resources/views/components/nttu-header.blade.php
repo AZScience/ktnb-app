@@ -17,7 +17,7 @@
             'markAllRead' => route('messaging.mark-all-read'),
             'messaging' => route('messaging.index'),
             'notifications' => route('messaging.notifications'),
-            'reminders' => route('schedule-reminders.index'),
+            'reminders' => route('schedule-reminders.due'),
         ],
     ];
 @endphp
@@ -172,9 +172,11 @@
                 <span
                     x-show="totalBellCount > 0"
                     x-cloak
-                    class="absolute -top-0.5 -right-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[10px] font-bold text-white"
-                    x-text="totalBellCount"
-                ></span>
+                    class="absolute -top-0.5 -right-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white shadow-sm"
+                >
+                    <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60"></span>
+                    <span class="relative" x-text="totalBellCount"></span>
+                </span>
             </button>
 
             <div
@@ -255,9 +257,10 @@
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-1.5">
-                                        <span class="rounded px-1.5 py-0.5 text-[10px] font-bold"
-                                            :class="rem.is_due ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'"
-                                            x-text="rem.is_due ? ('Đến giờ · ' + rem.remind_at_hm) : ('Hẹn ' + rem.remind_at_hm)"></span>
+                                        <span class="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700"
+                                            x-text="'Đến giờ · ' + rem.remind_at_hm"></span>
+                                        <span x-show="rem.repeat_enabled" class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
+                                            x-text="'Lặp ' + (rem.repeat_interval_minutes || 5) + 'p'"></span>
                                         <span class="text-xs font-bold text-gray-900" x-text="rem.room || 'Chưa rõ phòng'"></span>
                                         <span x-show="rem.period" class="font-mono text-[11px] font-semibold text-gray-600" x-text="'Tiết ' + rem.period"></span>
                                     </div>
@@ -288,7 +291,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                         </div>
-                        <p class="text-sm font-medium text-gray-500">Không có lịch nhắc kiểm tra nào.</p>
+                        <p class="text-sm font-medium text-gray-500">Chưa có lớp nào tới giờ kiểm tra.</p>
                     </div>
                 </div>
 
