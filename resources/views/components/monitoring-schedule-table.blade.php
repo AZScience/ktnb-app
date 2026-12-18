@@ -913,9 +913,10 @@
                         <div x-show="openSections['recording-info']" x-cloak class="pb-4">
                             <div class="grid grid-cols-1 gap-4 rounded-lg bg-slate-50 p-4 text-sm md:grid-cols-3" :class="!isViewMode && !isRecordingEditable && 'pointer-events-none opacity-80'">
                                 <div class="md:col-span-3 space-y-1">
-                                    <label class="text-gray-500 flex items-center gap-1.5">
-                                        <svg x-show="module === 'online' || module === 'homeroom'" class="h-4 w-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                                    <label class="text-gray-500 flex flex-wrap items-center gap-1.5">
+                                        <svg x-show="module === 'online' || module === 'homeroom'" class="h-4 w-4 text-orange-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
                                         <span x-text="(module === 'online' || module === 'homeroom') ? 'Lấy link Google Meet' : 'Ghi chú'">Ghi chú</span>
+                                        <span x-show="module === 'online' || module === 'homeroom'" x-cloak class="text-xs font-normal italic text-amber-700">(Link lấy được có thể không chuẩn xác do người gửi link không gửi đúng qui định)</span>
                                     </label>
                                     <template x-if="isNoteFieldEditable">
                                         <div class="relative">
