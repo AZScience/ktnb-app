@@ -102,23 +102,34 @@ class ScheduleExcelService
         ))));
 
         $query = DailySchedule::query()
-            ->select(['date', 'building', 'room', 'period', 'department', 'content', 'class', 'lecturer']);
+            ->select(['date', 'building', 'room', 'period', 'department', 'content', 'class', 'lecturer', 'status']);
 
         if ($dates !== []) {
             $query->whereIn('date', $dates);
         }
+
+        $this->locations->warmNormalizationCaches();
 
         $existingKeys = [];
         $query->cursor()->each(function (DailySchedule $item) use (&$existingKeys) {
             $existingKeys[$this->existingImportKey($item->toArray())] = true;
         });
 
-        return array_values(array_filter($merged, function (array $item) use ($existingKeys) {
+        $seenInBatch = [];
+
+        return array_values(array_filter($merged, function (array $item) use ($existingKeys, &$seenInBatch) {
             if (trim((string) ($item['date'] ?? '')) === '') {
                 return false;
             }
 
-            return ! isset($existingKeys[$this->existingImportKey($item)]);
+            $key = $this->existingImportKey($item);
+            if (isset($existingKeys[$key]) || isset($seenInBatch[$key])) {
+                return false;
+            }
+
+            $seenInBatch[$key] = true;
+
+            return true;
         }));
     }
 
@@ -874,83 +885,181 @@ class ScheduleExcelService
     /** @param  list<array<string, string>>  $rawRows
      * @return list<array<string, mixed>>
      */
-        private function mergeImportRows(array $rawRows): array
+    private function mergeImportRows(array $rawRows): array
     {
         $globalMergedMap = [];
+        $this->locations->warmNormalizationCaches();
 
         foreach ($rawRows as $row) {
             $item = $this->rawRowToSchedule($row);
             $class = trim((string) ($item['class'] ?? ''));
             $content = trim((string) ($item['content'] ?? ''));
             $room = trim((string) ($item['room'] ?? ''));
-            $lecturer = (string) ($item['lecturer'] ?? '');
+            $lecturer = trim((string) ($item['lecturer'] ?? ''));
             $period = trim((string) ($item['period'] ?? ''));
 
-            if ($class === '' && $content === '' && $room === '' && trim($lecturer) === '' && $period === '') {
+            if ($class === '' && $content === '' && $room === '' && $lecturer === '' && $period === '') {
                 continue;
             }
 
-            $status = (string) ($item['status'] ?? 'Phòng học');
+            // Chuẩn hóa Dãy nhà & Phòng trước khi tạo khóa gộp để tránh lệch khóa giữa các dòng giống nhau
+            $pair = $this->locations->normalizePair(
+                $item['building'] !== '' ? (string) $item['building'] : null,
+                $room !== '' ? $room : null,
+            );
+            $item['building'] = (string) ($pair['building'] ?? $item['building'] ?? '');
+            $item['room'] = (string) ($pair['room'] ?? $room);
 
-            if ($status === 'Phòng thi') {
-                $key = $this->normalizeImportKey(implode('', [
-                    $item['date'], $item['building'], $item['room'], $item['period'], $item['type'],
-                    $item['department'], $item['content'],
+            $status = trim((string) ($item['status'] ?? 'Phòng học')) ?: 'Phòng học';
+            $item['status'] = $status;
+            $isExam = $this->isExamStatus($status);
+            $normalizedPeriod = $this->normalizePeriodForKey($period);
+
+            if ($isExam) {
+                $key = 'exam|'.$this->normalizeImportKey(implode('|', [
+                    $item['date'],
+                    $item['room'],
+                    $normalizedPeriod,
+                    $content,
                 ]));
             } else {
-                $baseKey = $this->normalizeImportKey(implode('', [
-                    $item['date'], $item['building'], $item['room'], $item['period'], $item['type'],
-                    $item['department'], $item['class'], (string) ($item['student_count'] ?? ''), $item['content'],
+                $baseKey = $this->normalizeImportKey(implode('|', [
+                    $item['date'],
+                    $item['building'],
+                    $item['room'],
+                    $normalizedPeriod,
+                    $item['type'],
+                    $item['department'],
+                    $item['class'],
+                    (string) ($item['student_count'] ?? ''),
+                    $content,
                 ]));
-                $key = $baseKey.$this->normalizeImportKey($lecturer);
+                $key = 'class|'.$baseKey.'|'.$this->normalizeImportKey($lecturer);
             }
 
             if (isset($globalMergedMap[$key])) {
                 $existing = &$globalMergedMap[$key];
-                if ($item['content'] && ! str_contains((string) $existing['content'], (string) $item['content'])) {
-                    $existing['content'] = trim(($existing['content'] ?? '').' / '.$item['content'], ' /');
+                if ($content !== '' && ! str_contains((string) $existing['content'], $content)) {
+                    $existing['content'] = trim(($existing['content'] ?? '').' / '.$content, ' /');
                 }
 
-                if ($status === 'Phòng thi') {
-                    $newClass = trim((string) ($item['class'] ?? ''));
-                    if ($newClass) {
-                        $existingClasses = array_map('trim', explode(',', $existing['class'] ?? ''));
-                        if (! in_array($newClass, $existingClasses, true)) {
-                            $existing['class'] = trim(($existing['class'] ?? '') . ', ' . $newClass, ', ');
+                if ($isExam) {
+                    $incomingClasses = array_values(array_filter(array_map('trim', explode(',', $class))));
+                    $existingClasses = array_values(array_filter(array_map('trim', explode(',', (string) ($existing['class'] ?? '')))));
+                    $existingClassNorms = array_map(fn ($c) => $this->normalizeImportKey($c), $existingClasses);
+
+                    $addedNewClass = false;
+                    foreach ($incomingClasses as $cls) {
+                        $clsNorm = $this->normalizeImportKey($cls);
+                        if ($clsNorm !== '' && ! in_array($clsNorm, $existingClassNorms, true)) {
+                            $existingClasses[] = $cls;
+                            $existingClassNorms[] = $clsNorm;
+                            $addedNewClass = true;
                         }
                     }
-                    
-                    if (isset($item['student_count']) && is_numeric($item['student_count'])) {
+                    $existing['class'] = implode(', ', $existingClasses);
+
+                    // Chỉ cộng dồn sĩ số khi có lớp mới (tránh cộng gấp đôi khi 2 dòng bị trùng cùng 1 lớp)
+                    if ($addedNewClass && isset($item['student_count']) && is_numeric($item['student_count'])) {
                         $existing['student_count'] = ((int) ($existing['student_count'] ?? 0)) + ((int) $item['student_count']);
+                    } elseif (($existing['student_count'] ?? null) === null && isset($item['student_count']) && is_numeric($item['student_count'])) {
+                        $existing['student_count'] = (int) $item['student_count'];
                     }
 
-                    $nextLec = $lecturer;
-                    if ($nextLec && ! in_array($nextLec, [$existing['proctor1'], $existing['proctor2'], $existing['proctor3']], true)) {
-                        if (empty($existing['proctor1'])) {
-                            $existing['proctor1'] = $nextLec;
-                        } elseif (empty($existing['proctor2'])) {
-                            $existing['proctor2'] = $nextLec;
-                        } elseif (empty($existing['proctor3'])) {
-                            $existing['proctor3'] = $nextLec;
-                        }
-                    }
+                    // Gộp đầy đủ CBCT từ cả cột Giảng viên lẫn CBCT 01..03, không trùng lặp
+                    $this->mergeExamProctors($existing, [
+                        $lecturer,
+                        (string) ($item['proctor1'] ?? ''),
+                        (string) ($item['proctor2'] ?? ''),
+                        (string) ($item['proctor3'] ?? ''),
+                    ]);
                     $existing['lecturer'] = '';
-                } elseif ($lecturer && ! str_contains((string) $existing['lecturer'], $lecturer)) {
+
+                    if (trim((string) ($existing['department'] ?? '')) === '' && trim((string) ($item['department'] ?? '')) !== '') {
+                        $existing['department'] = trim((string) $item['department']);
+                    }
+                    if (trim((string) ($existing['note'] ?? '')) === '' && trim((string) ($item['note'] ?? '')) !== '') {
+                        $existing['note'] = trim((string) $item['note']);
+                    }
+                } elseif ($lecturer !== '' && ! str_contains((string) $existing['lecturer'], $lecturer)) {
                     $existing['lecturer'] = trim(($existing['lecturer'] ?? '').', '.$lecturer, ', ');
                 }
-            } elseif ($status === 'Phòng thi') {
-                $globalMergedMap[$key] = array_merge($item, [
-                    'proctor1' => $lecturer ?: ($item['proctor1'] ?? ''),
-                    'proctor2' => $item['proctor2'] ?? '',
-                    'proctor3' => $item['proctor3'] ?? '',
+            } elseif ($isExam) {
+                $mergedExam = array_merge($item, [
+                    'proctor1' => '',
+                    'proctor2' => '',
+                    'proctor3' => '',
                     'lecturer' => '',
                 ]);
+                $this->mergeExamProctors($mergedExam, [
+                    (string) ($item['proctor1'] ?? ''),
+                    (string) ($item['proctor2'] ?? ''),
+                    (string) ($item['proctor3'] ?? ''),
+                    $lecturer,
+                ]);
+                $globalMergedMap[$key] = $mergedExam;
             } else {
                 $globalMergedMap[$key] = $item;
             }
         }
 
         return array_values($globalMergedMap);
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     * @param  array<int, string>  $incomingProctors
+     */
+    private function mergeExamProctors(array &$target, array $incomingProctors): void
+    {
+        $slots = [
+            trim((string) ($target['proctor1'] ?? '')),
+            trim((string) ($target['proctor2'] ?? '')),
+            trim((string) ($target['proctor3'] ?? '')),
+        ];
+        $existingNorms = array_values(array_filter(array_map(
+            fn ($name) => $name !== '' ? mb_strtolower(preg_replace('/\s+/u', ' ', $name) ?? $name, 'UTF-8') : '',
+            $slots,
+        )));
+
+        foreach ($incomingProctors as $rawName) {
+            $name = trim(preg_replace('/\s+/u', ' ', $rawName) ?? $rawName);
+            if ($name === '') {
+                continue;
+            }
+            $norm = mb_strtolower($name, 'UTF-8');
+            if (in_array($norm, $existingNorms, true)) {
+                continue;
+            }
+            foreach ([0, 1, 2] as $idx) {
+                if ($slots[$idx] === '') {
+                    $slots[$idx] = $name;
+                    $existingNorms[] = $norm;
+                    break;
+                }
+            }
+        }
+
+        $target['proctor1'] = $slots[0];
+        $target['proctor2'] = $slots[1];
+        $target['proctor3'] = $slots[2];
+    }
+
+    private function isExamStatus(?string $status): bool
+    {
+        $norm = mb_strtolower(trim((string) ($status ?? '')), 'UTF-8');
+
+        return in_array($norm, ['phòng thi', 'thi cuối kỳ'], true);
+    }
+
+    private function normalizePeriodForKey(?string $period): string
+    {
+        $raw = trim((string) ($period ?? ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        return preg_replace('/\s*(?:->|→|–|—|-)\s*/u', '-', $raw) ?? $raw;
     }
 
     /** @param  array<string, string>  $row
@@ -1044,11 +1153,28 @@ class ScheduleExcelService
     /** @param array<string, mixed> $item */
     private function existingImportKey(array $item): string
     {
-        return $this->normalizeImportKey(implode('', [
+        $pair = $this->locations->normalizePair(
+            isset($item['building']) && trim((string) $item['building']) !== '' ? (string) $item['building'] : null,
+            isset($item['room']) && trim((string) $item['room']) !== '' ? (string) $item['room'] : null,
+        );
+        $building = (string) ($pair['building'] ?? $item['building'] ?? '');
+        $room = (string) ($pair['room'] ?? $item['room'] ?? '');
+        $period = $this->normalizePeriodForKey((string) ($item['period'] ?? ''));
+
+        if ($this->isExamStatus((string) ($item['status'] ?? ''))) {
+            return 'exam|'.$this->normalizeImportKey(implode('|', [
+                $item['date'] ?? '',
+                $room,
+                $period,
+                $item['content'] ?? '',
+            ]));
+        }
+
+        return 'class|'.$this->normalizeImportKey(implode('|', [
             $item['date'] ?? '',
-            $item['building'] ?? '',
-            $item['room'] ?? '',
-            $item['period'] ?? '',
+            $building,
+            $room,
+            $period,
             $item['department'] ?? '',
             $item['content'] ?? '',
             $item['class'] ?? '',
