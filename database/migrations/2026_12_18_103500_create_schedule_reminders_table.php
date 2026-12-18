@@ -25,6 +25,7 @@ return new class extends Migration
             $table->string('content', 500)->nullable();
             $table->timestamp('remind_at')->index();
             $table->string('status', 20)->default('pending')->index();
+            $table->string('notify_type', 20)->default('both');
             $table->timestamp('notified_at')->nullable();
             $table->timestamps();
 

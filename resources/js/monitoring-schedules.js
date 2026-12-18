@@ -490,6 +490,9 @@ export function monitoringSchedulesPage(config) {
         remindersBySchedule: {},
         reminderSaving: false,
         reminderCustomTime: '',
+        reminderNotifyType: (() => {
+            try { return localStorage.getItem('nttu_reminder_notify_type') || 'both'; } catch { return 'both'; }
+        })(),
         columns: moduleColumns,
         columnOrder: moduleColumnOrder,
         columnIconPaths,
@@ -601,6 +604,15 @@ export function monitoringSchedulesPage(config) {
 
         syncReminderCustomTime() {
             const rem = this.activeFormReminder;
+            if (rem?.notify_type) {
+                this.reminderNotifyType = rem.notify_type;
+            } else {
+                try {
+                    this.reminderNotifyType = localStorage.getItem('nttu_reminder_notify_type') || 'both';
+                } catch (_) {
+                    this.reminderNotifyType = 'both';
+                }
+            }
             if (rem?.remind_at_hm) {
                 this.reminderCustomTime = rem.remind_at_hm;
                 return;
@@ -612,6 +624,17 @@ export function monitoringSchedulesPage(config) {
                 return;
             }
             this.reminderCustomTime = '';
+        },
+
+        async changeReminderNotifyType(nextType) {
+            const valid = ['both', 'popup', 'header'].includes(nextType) ? nextType : 'both';
+            this.reminderNotifyType = valid;
+            try {
+                localStorage.setItem('nttu_reminder_notify_type', valid);
+            } catch (_) {}
+            if (this.reminderEnabled) {
+                await this.saveScheduleReminder('keep_time');
+            }
         },
 
         async loadScheduleReminders() {
@@ -655,6 +678,7 @@ export function monitoringSchedulesPage(config) {
                     schedule_id: String(this.form.id),
                     module: this.module,
                     mode,
+                    notify_type: this.reminderNotifyType || 'both',
                 };
                 if (mode === 'offset_minutes') {
                     payload.offset_minutes = Number(offsetMinutes || 15);

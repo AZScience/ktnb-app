@@ -25,6 +25,7 @@ class ScheduleReminder extends Model
         'content',
         'remind_at',
         'status',
+        'notify_type',
         'notified_at',
     ];
 
@@ -55,7 +56,7 @@ class ScheduleReminder extends Model
             return true;
         }
 
-        if (Cache::get('schedule_reminders:table_ready') === true) {
+        if (Cache::get('schedule_reminders:table_ready_v2') === true) {
             self::$tableEnsured = true;
 
             return true;
@@ -76,6 +77,7 @@ class ScheduleReminder extends Model
                     $table->string('content', 500)->nullable();
                     $table->timestamp('remind_at')->index();
                     $table->string('status', 20)->default('pending')->index();
+                    $table->string('notify_type', 20)->default('both');
                     $table->timestamp('notified_at')->nullable();
                     $table->timestamps();
 
@@ -94,10 +96,14 @@ class ScheduleReminder extends Model
                         ]);
                     }
                 }
+            } elseif (! Schema::hasColumn('schedule_reminders', 'notify_type')) {
+                Schema::table('schedule_reminders', function (Blueprint $table) {
+                    $table->string('notify_type', 20)->default('both')->after('status');
+                });
             }
 
             self::$tableEnsured = true;
-            Cache::put('schedule_reminders:table_ready', true, 3600);
+            Cache::put('schedule_reminders:table_ready_v2', true, 3600);
 
             return true;
         } catch (\Throwable) {
@@ -160,6 +166,8 @@ class ScheduleReminder extends Model
             'remind_at_hm' => $this->remind_at?->format('H:i'),
             'remind_at_display' => $this->remind_at?->format('H:i d/m/Y'),
             'status' => $this->status,
+            'notify_type' => $this->notify_type ?: 'both',
+            'is_due' => $this->remind_at ? $this->remind_at->lte(now()) : false,
             'target_url' => $this->targetUrl(),
         ];
     }

@@ -17,6 +17,7 @@
             'markAllRead' => route('messaging.mark-all-read'),
             'messaging' => route('messaging.index'),
             'notifications' => route('messaging.notifications'),
+            'reminders' => route('schedule-reminders.index'),
         ],
     ];
 @endphp
@@ -161,7 +162,7 @@
             >
                 <svg
                     class="h-5 w-5 transition-all"
-                    :class="unreadCount > 0 ? 'text-yellow-500 animate-bounce-slow' : 'text-gray-500'"
+                    :class="totalBellCount > 0 ? 'text-yellow-500 animate-bounce-slow' : 'text-gray-500'"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -169,10 +170,10 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
                 </svg>
                 <span
-                    x-show="unreadCount > 0"
+                    x-show="totalBellCount > 0"
                     x-cloak
                     class="absolute -top-0.5 -right-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[10px] font-bold text-white"
-                    x-text="unreadCount"
+                    x-text="totalBellCount"
                 ></span>
             </button>
 
@@ -181,13 +182,13 @@
                 x-cloak
                 x-transition
                 @click.stop
-                class="absolute right-0 z-[60] mt-2 w-[calc(100vw-2rem)] sm:w-[340px] max-w-[340px] overflow-hidden rounded-md border bg-white shadow-xl"
+                class="absolute right-0 z-[60] mt-2 w-[calc(100vw-2rem)] sm:w-[360px] max-w-[360px] overflow-hidden rounded-md border bg-white shadow-xl"
             >
-                <div class="flex items-center justify-between border-b bg-slate-50/80 p-4">
+                <div class="flex items-center justify-between border-b bg-slate-50/80 px-4 py-3">
                     <h3 class="text-sm font-bold tracking-tight text-gray-900" data-i18n="Thông báo">Thông báo</h3>
                     <button
                         type="button"
-                        x-show="unreadCount > 0"
+                        x-show="notifTab === 'messages' && unreadCount > 0"
                         x-cloak
                         @click="markAllRead()"
                         class="px-2 text-[10px] font-bold uppercase text-[var(--nttu-primary)] hover:text-[var(--nttu-primary)]/80"
@@ -197,7 +198,25 @@
                     </button>
                 </div>
 
-                <div class="max-h-[400px] divide-y divide-slate-100 overflow-y-auto">
+                <div class="grid grid-cols-2 border-b bg-white text-xs font-semibold">
+                    <button type="button" @click="notifTab = 'messages'"
+                        class="flex items-center justify-center gap-1.5 border-b-2 py-2.5 transition"
+                        :class="notifTab === 'messages' ? 'border-[var(--nttu-primary)] text-[var(--nttu-primary)] bg-blue-50/40' : 'border-transparent text-gray-500 hover:text-gray-700'">
+                        <span data-i18n="Tin nhắn">Tin nhắn</span>
+                        <span x-show="unreadCount > 0" x-cloak class="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white" x-text="unreadCount"></span>
+                    </button>
+                    <button type="button" @click="notifTab = 'reminders'"
+                        class="flex items-center justify-center gap-1.5 border-b-2 py-2.5 transition"
+                        :class="notifTab === 'reminders' ? 'border-amber-500 text-amber-700 bg-amber-50/50' : 'border-transparent text-gray-500 hover:text-gray-700'">
+                        <span>Nhắc kiểm tra</span>
+                        <span x-show="headerReminders.length > 0" x-cloak
+                            class="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                            :class="dueHeaderReminderCount > 0 ? 'bg-red-500 text-white' : 'bg-amber-100 text-amber-800'"
+                            x-text="headerReminders.length"></span>
+                    </button>
+                </div>
+
+                <div x-show="notifTab === 'messages'" class="max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
                     <template x-for="msg in notifications" :key="msg.id">
                         <button
                             type="button"
@@ -230,7 +249,50 @@
                     </div>
                 </div>
 
-                <div class="border-t">
+                <div x-show="notifTab === 'reminders'" x-cloak class="max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
+                    <template x-for="rem in headerReminders" :key="rem.id + '_' + rem.remind_at">
+                        <div class="p-3 transition hover:bg-amber-50/40" :class="rem.is_due ? 'bg-amber-50/60' : ''">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                                            :class="rem.is_due ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'"
+                                            x-text="rem.is_due ? ('Đến giờ · ' + rem.remind_at_hm) : ('Hẹn ' + rem.remind_at_hm)"></span>
+                                        <span class="text-xs font-bold text-gray-900" x-text="rem.room || 'Chưa rõ phòng'"></span>
+                                        <span x-show="rem.period" class="font-mono text-[11px] font-semibold text-gray-600" x-text="'Tiết ' + rem.period"></span>
+                                    </div>
+                                    <p class="mt-1 truncate text-xs text-gray-700" x-text="[rem.class_name, rem.content].filter(Boolean).join(' · ')"></p>
+                                    <p x-show="rem.lecturer" class="truncate text-[11px] text-gray-500" x-text="'GV: ' + rem.lecturer"></p>
+                                </div>
+                            </div>
+                            <div class="mt-2 flex items-center justify-end gap-1.5">
+                                <button type="button" @click="dismissReminder(rem)" :disabled="reminderBusyId === rem.id"
+                                    class="rounded border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-50">
+                                    Tắt
+                                </button>
+                                <button type="button" @click="snoozeReminder(rem, 10)" :disabled="reminderBusyId === rem.id"
+                                    class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                                    +10p
+                                </button>
+                                <a :href="rem.target_url"
+                                    class="rounded bg-[var(--nttu-primary)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-95">
+                                    Kiểm tra
+                                </a>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div x-show="headerReminders.length === 0" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+                        <div class="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50">
+                            <svg class="h-6 w-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <p class="text-sm font-medium text-gray-500">Không có lịch nhắc kiểm tra nào.</p>
+                    </div>
+                </div>
+
+                <div x-show="notifTab === 'messages'" class="border-t">
                     <a
                         :href="routes.messaging"
                         class="block p-3 text-center text-xs font-bold uppercase tracking-wider text-[var(--nttu-primary)] transition hover:bg-slate-50"

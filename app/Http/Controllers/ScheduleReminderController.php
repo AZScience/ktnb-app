@@ -95,10 +95,11 @@ class ScheduleReminderController extends Controller
         $data = $request->validate([
             'schedule_id' => 'required|string|max:64',
             'module' => 'required|string|in:online,in-person,exams,external-practice,homeroom',
-            'mode' => 'nullable|string|in:period_start,offset_minutes,custom',
+            'mode' => 'nullable|string|in:period_start,offset_minutes,custom,keep_time',
             'offset_minutes' => 'nullable|integer|min:1|max:720',
             'custom_time' => ['nullable', 'string', 'regex:/^\d{1,2}:\d{2}$/'],
             'remind_at' => 'nullable|string|max:40',
+            'notify_type' => 'nullable|string|in:both,popup,header',
         ]);
 
         $schedule = DailySchedule::query()->find($data['schedule_id']);
@@ -106,8 +107,16 @@ class ScheduleReminderController extends Controller
             return response()->json(['success' => false, 'message' => 'Không tìm thấy lịch học tương ứng.'], 404);
         }
 
+        $existing = ScheduleReminder::query()
+            ->where('user_id', $request->user()->id)
+            ->where('schedule_id', $schedule->id)
+            ->first();
+
         $mode = $data['mode'] ?? 'period_start';
-        $remindAt = $this->resolveRemindAt($schedule, $mode, $data);
+        $remindAt = ($mode === 'keep_time' && $existing?->remind_at)
+            ? $existing->remind_at->copy()
+            : $this->resolveRemindAt($schedule, $mode, $data);
+        $notifyType = $data['notify_type'] ?? ($existing?->notify_type ?: 'both');
 
         $lecturer = trim((string) ($schedule->lecturer ?? ''));
         if ($lecturer === '') {
@@ -134,6 +143,7 @@ class ScheduleReminderController extends Controller
                 'content' => mb_substr(trim((string) ($schedule->content ?? '')), 0, 500),
                 'remind_at' => $remindAt,
                 'status' => 'pending',
+                'notify_type' => $notifyType,
                 'notified_at' => null,
             ],
         );

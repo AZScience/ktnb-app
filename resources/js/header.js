@@ -32,13 +32,24 @@ function initials(name) {
 export function registerHeader(Alpine) {
     Alpine.data('nttuHeader', (config = {}) => ({
         notifOpen: false,
+        notifTab: 'messages',
         userMenuOpen: false,
         langMenuOpen: false,
         unreadCount: config.unreadCount || 0,
         notifications: config.notifications || [],
+        headerReminders: [],
+        reminderBusyId: null,
         language: 'vi',
         routes: config.routes || {},
         pollTimer: null,
+
+        get dueHeaderReminderCount() {
+            return (this.headerReminders || []).filter((r) => r.is_due).length;
+        },
+
+        get totalBellCount() {
+            return (Number(this.unreadCount) || 0) + this.dueHeaderReminderCount;
+        },
 
         init() {
             this.language = getLanguage();
@@ -52,27 +63,35 @@ export function registerHeader(Alpine) {
                 });
             });
 
-            if (this.routes.notifications) {
-                const loadNotifications = () => this.refreshNotifications();
+            if (this.routes.notifications || this.routes.reminders) {
+                const loadAll = () => {
+                    this.refreshNotifications();
+                    this.refreshHeaderReminders();
+                };
                 if ('requestIdleCallback' in window) {
-                    window.requestIdleCallback(loadNotifications, { timeout: 1200 });
+                    window.requestIdleCallback(loadAll, { timeout: 1200 });
                 } else {
-                    window.setTimeout(loadNotifications, 500);
+                    window.setTimeout(loadAll, 500);
                 }
 
                 // Poll ngầm định kỳ mỗi 15s khi tab đang hiển thị + đồng bộ ngay khi quay lại tab
                 this.pollTimer = window.setInterval(() => {
                     if (!document.hidden) {
-                        this.refreshNotifications();
+                        loadAll();
                     }
                 }, 15000);
 
                 this._onVisibilityChange = () => {
                     if (!document.hidden) {
-                        this.refreshNotifications();
+                        loadAll();
                     }
                 };
                 document.addEventListener('visibilitychange', this._onVisibilityChange);
+
+                this._onRemindersChanged = () => {
+                    this.refreshHeaderReminders();
+                };
+                window.addEventListener('nttu-reminders-changed', this._onRemindersChanged);
             }
         },
 
@@ -84,6 +103,10 @@ export function registerHeader(Alpine) {
             if (this._onVisibilityChange) {
                 document.removeEventListener('visibilitychange', this._onVisibilityChange);
                 this._onVisibilityChange = null;
+            }
+            if (this._onRemindersChanged) {
+                window.removeEventListener('nttu-reminders-changed', this._onRemindersChanged);
+                this._onRemindersChanged = null;
             }
         },
 
@@ -102,7 +125,11 @@ export function registerHeader(Alpine) {
             this.closeMenus();
             this.notifOpen = opening;
             if (opening) {
+                if ((Number(this.unreadCount) || 0) === 0 && this.headerReminders.length > 0) {
+                    this.notifTab = 'reminders';
+                }
                 this.refreshNotifications();
+                this.refreshHeaderReminders();
             }
         },
 
@@ -137,6 +164,70 @@ export function registerHeader(Alpine) {
                 this.notifications = data.items || [];
             } catch {
                 // ignore
+            }
+        },
+
+        async refreshHeaderReminders() {
+            const url = this.routes.reminders || '/schedule-reminders';
+            try {
+                const res = await fetch(url, {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const all = Array.isArray(data?.reminders) ? data.reminders : [];
+                this.headerReminders = all.filter((r) => (r.notify_type || 'both') !== 'popup');
+            } catch {
+                // ignore
+            }
+        },
+
+        async snoozeReminder(rem, minutes = 10) {
+            if (!rem?.id || this.reminderBusyId) return;
+            this.reminderBusyId = rem.id;
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const res = await fetch(`/schedule-reminders/${rem.id}/snooze`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': token,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ minutes }),
+                });
+                if (res.ok) {
+                    await this.refreshHeaderReminders();
+                    window.dispatchEvent(new CustomEvent('nttu-reminders-changed'));
+                }
+            } finally {
+                this.reminderBusyId = null;
+            }
+        },
+
+        async dismissReminder(rem) {
+            if (!rem?.id || this.reminderBusyId) return;
+            this.reminderBusyId = rem.id;
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const res = await fetch(`/schedule-reminders/${rem.id}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': token,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                if (res.ok) {
+                    this.headerReminders = this.headerReminders.filter((r) => r.id !== rem.id);
+                    window.dispatchEvent(new CustomEvent('nttu-reminders-changed'));
+                }
+            } finally {
+                this.reminderBusyId = null;
             }
         },
 

@@ -153,7 +153,8 @@
                     });
                     if (!res.ok) return;
                     const data = await res.json();
-                    const list = Array.isArray(data?.reminders) ? data.reminders : [];
+                    const rawList = Array.isArray(data?.reminders) ? data.reminders : [];
+                    const list = rawList.filter((r) => (r.notify_type || 'both') !== 'header');
                     const seen = this.readSeenSet();
                     let hasNew = false;
                     for (const rem of list) {
