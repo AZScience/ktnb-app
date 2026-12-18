@@ -240,7 +240,7 @@ class SvtxLmsService
                 $typeSummary = ! empty($deficiencyTypes) ? implode(', ', $deficiencyTypes) : '';
 
                 if ($typeSummary !== '' && $effectiveNote !== '') {
-                    $detailText = "Có thiếu sót: {$typeSummary} - {$effectiveNote}";
+                    $detailText = "Có thiếu sót: {$typeSummary} ({$effectiveNote})";
                 } elseif ($typeSummary !== '') {
                     $detailText = "Có thiếu sót: {$typeSummary}";
                 } elseif ($effectiveNote !== '') {
