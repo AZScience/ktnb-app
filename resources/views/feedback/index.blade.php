@@ -8,7 +8,6 @@
 @php
     $feedbackCanAdd = $nttuCan('/feedback', 'add');
     $googleFormUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSeVfj0rm9mjZQIxBELTS7FLMwb6GWrAWYQ4T_0bA2Dio_ZrEQ/viewform?pli=1&pli=1';
-    $googleFormEmbedUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSeVfj0rm9mjZQIxBELTS7FLMwb6GWrAWYQ4T_0bA2Dio_ZrEQ/viewform?embedded=true';
 @endphp
 
 <div
@@ -44,33 +43,36 @@
     {{-- Tab 1: Google Form --}}
     <div x-show="activeTab === 'google_form'" x-cloak class="w-full overflow-hidden rounded-xl border bg-white shadow-lg">
         <div class="h-2 bg-gradient-to-r from-[var(--nttu-primary)] to-blue-500"></div>
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50/70 px-5 py-3.5">
-            <div class="min-w-0">
-                <h2 class="text-base font-bold text-slate-800">Google Form — Minh chứng ca trực</h2>
-                <p class="mt-0.5 text-xs text-slate-500">
-                    Nếu trình duyệt không hiển thị khung bên dưới (do Google yêu cầu đăng nhập hoặc có mục tải tệp), vui lòng bấm nút mở ở tab mới.
-                </p>
-            </div>
-            <a
-                href="{{ $googleFormUrl }}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[var(--nttu-primary)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
-            >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+        <div class="px-6 py-12 sm:px-10 text-center">
+            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-[var(--nttu-primary)] ring-1 ring-blue-100">
+                <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                 </svg>
-                <span>Mở Google Form ở tab mới</span>
-            </a>
-        </div>
-        <div class="w-full bg-slate-50">
-            <iframe
-                src="{{ $googleFormEmbedUrl }}"
-                class="w-full border-0 min-h-[75vh]"
-                style="height: 78vh;"
-                loading="lazy"
-                title="Google Form Minh chứng ca trực"
-            >Đang tải Google Form...</iframe>
+            </div>
+            <h2 class="text-xl font-bold text-slate-800">MINH CHỨNG BÁO CÁO KẾT THÚC CA TRỰC</h2>
+            <p class="mx-auto mt-2 max-w-xl text-sm text-slate-500">
+                Biểu mẫu Google Form có mục tải tệp và yêu cầu đăng nhập tài khoản Google (<span class="font-medium text-slate-700">&#64;ntt.edu.vn</span>). Nhấn nút bên dưới để mở trực tiếp biểu mẫu ở tab mới.
+            </p>
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <a
+                    href="{{ $googleFormUrl }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-2 rounded-lg bg-[var(--nttu-primary)] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:opacity-95"
+                >
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                    </svg>
+                    <span>Mở Google Form Minh chứng ca trực</span>
+                </a>
+                <button
+                    type="button"
+                    @click="activeTab = 'system_form'"
+                    class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                    <span>Chuyển sang Biểu mẫu hệ thống</span>
+                </button>
+            </div>
         </div>
     </div>
 
