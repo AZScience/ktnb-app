@@ -912,6 +912,60 @@
                         </button>
                         <div x-show="openSections['recording-info']" x-cloak class="pb-4">
                             <div class="grid grid-cols-1 gap-4 rounded-lg bg-slate-50 p-4 text-sm md:grid-cols-3" :class="!isViewMode && !isRecordingEditable && 'pointer-events-none opacity-80'">
+                                <div class="md:col-span-3 space-y-1">
+                                    <label class="text-gray-500 flex items-center gap-1.5">
+                                        <svg x-show="module === 'online' || module === 'homeroom'" class="h-4 w-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                                        <span x-text="(module === 'online' || module === 'homeroom') ? 'Lấy link Google Meet' : 'Ghi chú'">Ghi chú</span>
+                                    </label>
+                                    <template x-if="isNoteFieldEditable">
+                                        <div class="relative">
+                                            <input
+                                                x-model="form.note"
+                                                type="text"
+                                                class="nttu-form-control pr-10"
+                                                :placeholder="isCurrentItemHomeroom ? 'Dán link Google Meet hoặc ghi chú...' : (persistLocalNoteEnabled && module === 'online' ? 'Dán link eLearning (LCMS) hoặc ghi chú...' : 'Ghi chú thêm...')"
+                                                @input.debounce.400ms="persistLocalNoteDraft()"
+                                            >
+                                            <div x-data="{ showDropdown: false }" @click.outside="showDropdown = false" class="absolute inset-y-0 right-0 flex items-center pr-2" x-show="module === 'online' || module === 'homeroom'">
+                                                <button type="button"
+                                                    title="Quét tìm Link Google Meet"
+                                                    @click="showDropdown = !showDropdown"
+                                                    class="p-1 rounded-md text-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50 flex items-center justify-center"
+                                                    :disabled="isFetchingMeetLink">
+                                                    <svg x-show="isFetchingMeetLink" class="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                    <svg x-show="!isFetchingMeetLink" class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                                    </svg>
+                                                </button>
+
+                                                <div x-show="showDropdown" x-transition.opacity.duration.200ms
+                                                    class="absolute right-0 top-full mt-1 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-50 overflow-hidden"
+                                                    style="display: none;">
+                                                    <div class="py-1">
+                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('email')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2">
+                                                            <svg class="h-4 w-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                                                            Từ Email (ktnb@...)
+                                                        </button>
+                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('lcms')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 border-t border-gray-100">
+                                                            <svg class="h-4 w-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path></svg>
+                                                            Từ LCMS (Moodle)
+                                                        </button>
+                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('svtx')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 border-t border-gray-100">
+                                                            <svg class="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                                            Từ LMS Từ xa (SVTX)
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <template x-if="!isNoteFieldEditable">
+                                        <p class="py-2" x-text="form.note || '—'"></p>
+                                    </template>
+                                </div>
                                 <div x-show="showsAttendingStudents" class="space-y-1">
                                     <label class="text-gray-500 flex items-center gap-1.5">
                                         <svg class="h-4 w-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
@@ -1022,57 +1076,6 @@
                                             </div>
                                         </div>
                                     </div>
-                                </div>
-                                <div class="md:col-span-3 space-y-1">
-                                    <label class="text-gray-500 flex items-center gap-1.5">Ghi chú</label>
-                                    <template x-if="isNoteFieldEditable">
-                                        <div class="relative">
-                                            <input
-                                                x-model="form.note"
-                                                type="text"
-                                                class="nttu-form-control pr-10"
-                                                :placeholder="isCurrentItemHomeroom ? 'Dán link Google Meet hoặc ghi chú...' : (persistLocalNoteEnabled && module === 'online' ? 'Dán link eLearning (LCMS) hoặc ghi chú...' : 'Ghi chú thêm...')"
-                                                @input.debounce.400ms="persistLocalNoteDraft()"
-                                            >
-                                            <div x-data="{ showDropdown: false }" @click.outside="showDropdown = false" class="absolute inset-y-0 right-0 flex items-center pr-2" x-show="module === 'online' || module === 'homeroom'">
-                                                <button type="button"
-                                                    title="Quét tìm Link Google Meet"
-                                                    @click="showDropdown = !showDropdown"
-                                                    class="p-1 rounded-md text-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50 flex items-center justify-center"
-                                                    :disabled="isFetchingMeetLink">
-                                                    <svg x-show="isFetchingMeetLink" class="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                                    </svg>
-                                                    <svg x-show="!isFetchingMeetLink" class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                                    </svg>
-                                                </button>
-
-                                                <div x-show="showDropdown" x-transition.opacity.duration.200ms
-                                                    class="absolute right-0 bottom-full mb-1 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-50 overflow-hidden"
-                                                    style="display: none;">
-                                                    <div class="py-1">
-                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('email')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2">
-                                                            <svg class="h-4 w-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                                                            Từ Email (ktnb@...)
-                                                        </button>
-                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('lcms')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 border-t border-gray-100">
-                                                            <svg class="h-4 w-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path></svg>
-                                                            Từ LCMS (Moodle)
-                                                        </button>
-                                                        <button type="button" @click="showDropdown = false; fetchMeetLinkFromEmail('svtx')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 border-t border-gray-100">
-                                                            <svg class="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                                            Từ LMS Từ xa (SVTX)
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </template>
-                                    <template x-if="!isNoteFieldEditable">
-                                        <p class="py-2" x-text="form.note || '—'"></p>
-                                    </template>
                                 </div>
                             </div>
                         </div>
