@@ -184,16 +184,23 @@ class SvtxLmsService
             $resultCode = mb_strtolower(trim((string) ($modalInfo['result'] ?? '')));
             $auditResultLower = mb_strtolower($auditResultLabel);
 
-            $isNotAudited = str_contains($auditResultLower, 'chưa chấm');
-            $isDeficient = str_contains($auditResultLower, 'thiếu sót')
-                || str_contains($auditResultLower, 'không đạt')
-                || ($resultCode !== '' && ! in_array($resultCode, ['ok', 'dat', 'pass', 'passed'], true));
-            $isPassed = ! $isNotAudited && ! $isDeficient
-                && (str_contains($auditResultLower, 'đạt') || in_array($resultCode, ['ok', 'dat', 'pass', 'passed'], true));
-
             $googleMeet = trim((string) ($modalInfo['google_meet'] ?? ''));
             $deficiencyTypes = $modalInfo['deficiency_types'] ?? [];
             $deficiencyNote = trim((string) ($modalInfo['deficiency_note'] ?? ''));
+
+            $hasDeficiencyData = ! empty($deficiencyTypes) || $deficiencyNote !== '' || $tableDeficiencyText !== '';
+            $isPassedCode = in_array($resultCode, ['ok', 'dat', 'đạt', 'pass', 'passed', '1', 'true'], true);
+            $isDeficientCode = $resultCode !== '' && ! $isPassedCode && ! in_array($resultCode, ['pending', 'none', 'null', 'chua_cham', 'chưa chấm'], true);
+
+            $isDeficient = $hasDeficiencyData
+                || $isDeficientCode
+                || str_contains($auditResultLower, 'thiếu sót')
+                || str_contains($auditResultLower, 'không đạt');
+            $isNotAudited = ! $isDeficient
+                && ! $isPassedCode
+                && ($auditResultLower === '' || str_contains($auditResultLower, 'chưa chấm'));
+            $isPassed = ! $isDeficient && ! $isNotAudited
+                && ($isPassedCode || str_contains($auditResultLower, 'đạt'));
 
             if ($isPassed) {
                 return [
@@ -355,6 +362,38 @@ class SvtxLmsService
             return ['rows' => [], 'csrf' => $csrf, 'update_uri' => $updateUri, 'snapshot' => $snapshot];
         }
 
+        // Tự động nhận diện vị trí cột từ <thead> để không bị lệch khi Filament thêm/bớt cột
+        $colIdx = [
+            'time_period' => 2,
+            'status' => 3,
+            'course_info' => 4,
+            'lecturer' => 5,
+            'audit_result' => 6,
+            'table_deficiency' => 7,
+        ];
+        if (preg_match('/<thead[\s\S]*?<\/thead>/i', $html, $theadMatch)) {
+            preg_match_all('/<th[^>]*>([\s\S]*?)<\/th>/i', $theadMatch[0], $thMatches);
+            foreach ($thMatches[1] as $idx => $thHtml) {
+                $hdr = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($thHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 'UTF-8');
+                if ($hdr === '') {
+                    continue;
+                }
+                if (str_contains($hdr, 'giờ học') || str_contains($hdr, 'thời gian') || str_contains($hdr, 'tiết')) {
+                    $colIdx['time_period'] = $idx;
+                } elseif (str_contains($hdr, 'trạng thái')) {
+                    $colIdx['status'] = $idx;
+                } elseif (str_contains($hdr, 'lớp') || str_contains($hdr, 'học phần') || str_contains($hdr, 'môn học')) {
+                    $colIdx['course_info'] = $idx;
+                } elseif (str_contains($hdr, 'giảng viên')) {
+                    $colIdx['lecturer'] = $idx;
+                } elseif (str_contains($hdr, 'kết quả')) {
+                    $colIdx['audit_result'] = $idx;
+                } elseif (str_contains($hdr, 'thiếu sót') || str_contains($hdr, 'ghi chú')) {
+                    $colIdx['table_deficiency'] = $idx;
+                }
+            }
+        }
+
         preg_match_all('/<tr[^>]*>([\s\S]*?)<\/tr>/i', $tbodyMatch[0], $trMatches);
         $rows = [];
 
@@ -369,8 +408,12 @@ class SvtxLmsService
                 if (! $vaoPhongUrl && preg_match('/href="([^"]*\/vao-phong[^"]*)"/i', $tdHtml, $mHref)) {
                     $vaoPhongUrl = html_entity_decode($mHref[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 }
-                if (! $recordKey && preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")(\d+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
-                    $recordKey = $mKey[1];
+                if (! $recordKey) {
+                    if (preg_match('/recordKey(?:\\\\u0022|&quot;|"):\s*(?:\\\\u0022|&quot;|")([^"\\\\&]+)(?:\\\\u0022|&quot;|")/i', $tdHtml, $mKey)) {
+                        $recordKey = $mKey[1];
+                    } elseif (preg_match('/mountTableAction\s*\(\s*[\'"]audit[\'"]\s*,\s*[\'"]?([A-Za-z0-9_\-]+)[\'"]?\s*\)/i', $tdHtml, $mKey2)) {
+                        $recordKey = $mKey2[1];
+                    }
                 }
             }
 
@@ -378,14 +421,25 @@ class SvtxLmsService
                 continue;
             }
 
-            // Cột Filament: [0]=checkbox, [1]=STT, [2]=Giờ học, [3]=Trạng thái, [4]=Lớp học phần, [5]=Giảng viên, [6]=Kết quả, [7]=Nội dung thiếu sót
+            $auditResult = $cells[$colIdx['audit_result']] ?? '';
+            if ($auditResult === '') {
+                // Dự phòng quét tất cả các ô trong dòng nếu chỉ số cột bị lệch
+                foreach ($cells as $cVal) {
+                    $cLow = mb_strtolower($cVal, 'UTF-8');
+                    if (str_contains($cLow, 'thiếu sót') || str_contains($cLow, 'chưa chấm') || $cLow === 'đạt') {
+                        $auditResult = $cVal;
+                        break;
+                    }
+                }
+            }
+
             $rows[] = [
-                'time_period' => $cells[2] ?? '',
-                'status' => $cells[3] ?? '',
-                'course_info' => $cells[4] ?? '',
-                'lecturer' => $cells[5] ?? '',
-                'audit_result' => $cells[6] ?? '',
-                'table_deficiency' => $cells[7] ?? '',
+                'time_period' => $cells[$colIdx['time_period']] ?? '',
+                'status' => $cells[$colIdx['status']] ?? '',
+                'course_info' => $cells[$colIdx['course_info']] ?? '',
+                'lecturer' => $cells[$colIdx['lecturer']] ?? '',
+                'audit_result' => $auditResult,
+                'table_deficiency' => $cells[$colIdx['table_deficiency']] ?? '',
                 'vao_phong_url' => $vaoPhongUrl,
                 'record_key' => $recordKey,
                 'raw_text' => implode(' ', $cells),
@@ -413,58 +467,137 @@ class SvtxLmsService
     ): array {
         $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
 
-        $res = $client->post($updateUrl, [
-            'headers' => [
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-                'X-Livewire' => 'true',
-                'X-CSRF-TOKEN' => $csrf,
+        // Thử lần lượt 2 chuẩn gọi modal action của Filament (v4 mountAction và v3 mountTableAction)
+        $callAttempts = [
+            [
+                'path' => '',
+                'method' => 'mountAction',
+                'params' => ['audit', (object) [], ['recordKey' => $recordKey, 'table' => true]],
             ],
-            'json' => [
-                '_token' => $csrf,
-                'components' => [[
-                    'snapshot' => $snapshot,
-                    'updates' => (object) [],
-                    'calls' => [[
-                        'path' => '',
-                        'method' => 'mountAction',
-                        'params' => ['audit', (object) [], ['recordKey' => $recordKey, 'table' => true]],
-                    ]],
-                ]],
+            [
+                'path' => '',
+                'method' => 'mountTableAction',
+                'params' => ['audit', $recordKey],
             ],
-            'http_errors' => false,
-        ]);
+        ];
 
-        if ($res->getStatusCode() >= 400) {
+        $modalHtml = '';
+        $newSnap = [];
+
+        foreach ($callAttempts as $call) {
+            $res = $client->post($updateUrl, [
+                'headers' => [
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-Livewire' => 'true',
+                    'X-CSRF-TOKEN' => $csrf,
+                ],
+                'json' => [
+                    '_token' => $csrf,
+                    'components' => [[
+                        'snapshot' => $snapshot,
+                        'updates' => (object) [],
+                        'calls' => [$call],
+                    ]],
+                ],
+                'http_errors' => false,
+            ]);
+
+            if ($res->getStatusCode() >= 400) {
+                continue;
+            }
+
+            $lwJson = json_decode((string) $res->getBody(), true);
+            $candidateHtml = (string) ($lwJson['components'][0]['effects']['html'] ?? '');
+            $candidateSnap = json_decode((string) ($lwJson['components'][0]['snapshot'] ?? '{}'), true);
+
+            if ($candidateHtml !== '' || ! empty($candidateSnap)) {
+                $modalHtml = $candidateHtml;
+                $newSnap = is_array($candidateSnap) ? $candidateSnap : [];
+                if ($modalHtml !== '' && (str_contains($modalHtml, 'deficiency') || str_contains($modalHtml, 'Kết quả') || str_contains($modalHtml, 'thiếu sót'))) {
+                    break;
+                }
+            }
+        }
+
+        if ($modalHtml === '' && empty($newSnap)) {
             return ['result' => null, 'deficiency_types' => [], 'deficiency_note' => '', 'google_meet' => ''];
         }
 
-        $lwJson = json_decode((string) $res->getBody(), true);
-        $modalHtml = (string) ($lwJson['components'][0]['effects']['html'] ?? '');
-        $newSnap = json_decode((string) ($lwJson['components'][0]['snapshot'] ?? '{}'), true);
+        // Tầng 1: đọc dữ liệu form từ Livewire Snapshot (hỗ trợ cả Filament v3 & v4)
+        $formData = $newSnap['data']['mountedActions'][0][0]['data'][0]
+            ?? $newSnap['data']['mountedTableActionsData'][0][0]
+            ?? $newSnap['data']['mountedActionsData'][0][0]
+            ?? [];
+        if (! is_array($formData)) {
+            $formData = [];
+        }
 
-        $formData = $newSnap['data']['mountedActions'][0][0]['data'][0] ?? [];
-        $result = isset($formData['result']) ? (string) $formData['result'] : null;
-        $deficiencyNote = trim((string) ($formData['deficiency_note'] ?? ''));
+        $result = isset($formData['result']) && ! is_array($formData['result']) ? (string) $formData['result'] : null;
+        $deficiencyNote = isset($formData['deficiency_note']) && ! is_array($formData['deficiency_note'])
+            ? trim((string) $formData['deficiency_note'])
+            : '';
 
-        $rawTypeIds = $formData['deficiency_type_ids'][0] ?? [];
-        $selectedIds = is_array($rawTypeIds) ? array_map('strval', $rawTypeIds) : [];
+        $rawTypeIds = $formData['deficiency_type_ids'][0] ?? $formData['deficiency_type_ids'] ?? [];
+        $selectedIds = is_array($rawTypeIds)
+            ? array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $rawTypeIds)))
+            : [];
 
-        // Trích nhãn checkbox Loại thiếu sót và dòng Google Meet từ HTML modal
+        // Tầng 2: đọc trực tiếp từ HTML Modal (phòng trường hợp snapshot có cấu trúc khác)
         $deficiencyTypes = [];
-        if ($modalHtml !== '' && ! empty($selectedIds)) {
-            if (preg_match_all('/<input[^>]*type="checkbox"[^>]*value="([^"]+)"[^>]*>[\s\S]{0,400}?<span[^>]*>([\s\S]*?)<\/span>/i', $modalHtml, $mCb, PREG_SET_ORDER)) {
+        if ($modalHtml !== '') {
+            // 2a. Bóc radio "Kết quả chấm" đang được checked nếu snapshot chưa lấy được
+            if ($result === null || $result === '') {
+                if (preg_match_all('/<input[^>]*type="radio"[^>]*>/i', $modalHtml, $mRadios, PREG_OFFSET_CAPTURE)) {
+                    foreach ($mRadios[0] as $rMatch) {
+                        $tag = $rMatch[0];
+                        if (! preg_match('/\bchecked\b/i', $tag)) {
+                            continue;
+                        }
+                        if (preg_match('/value="([^"]*)"/i', $tag, $mVal)) {
+                            $result = trim($mVal[1]);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2b. Bóc checkbox "Loại thiếu sót" (theo cả selectedIds từ snapshot lẫn thuộc tính checked trong HTML)
+            if (preg_match_all('/(<input[^>]*type="checkbox"[^>]*>)[\s\S]{0,400}?<span[^>]*>([\s\S]*?)<\/span>/i', $modalHtml, $mCb, PREG_SET_ORDER)) {
                 $labelMap = [];
+                $checkedLabels = [];
                 foreach ($mCb as $cb) {
-                    $val = trim($cb[1]);
+                    $inputTag = $cb[1];
                     $lbl = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($cb[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-                    if ($val !== '' && $lbl !== '') {
-                        $labelMap[$val] = $lbl;
+                    if ($lbl === '') {
+                        continue;
+                    }
+                    if (preg_match('/value="([^"]+)"/i', $inputTag, $mVal)) {
+                        $labelMap[trim($mVal[1])] = $lbl;
+                    }
+                    if (preg_match('/\bchecked\b/i', $inputTag)) {
+                        $checkedLabels[] = $lbl;
                     }
                 }
                 foreach ($selectedIds as $id) {
-                    if (isset($labelMap[$id])) {
+                    if (isset($labelMap[$id]) && ! in_array($labelMap[$id], $deficiencyTypes, true)) {
                         $deficiencyTypes[] = $labelMap[$id];
+                    }
+                }
+                foreach ($checkedLabels as $lbl) {
+                    if (! in_array($lbl, $deficiencyTypes, true)) {
+                        $deficiencyTypes[] = $lbl;
+                    }
+                }
+            }
+
+            // 2c. Bóc nội dung <textarea> "Nội dung thiếu sót" nếu snapshot chưa lấy được
+            if ($deficiencyNote === '') {
+                if (preg_match('/<textarea[^>]*(?:deficiency_note|thieu_sot|note)[^>]*>([\s\S]*?)<\/textarea>/i', $modalHtml, $mTa)
+                    || preg_match('/<textarea[^>]*>([\s\S]*?)<\/textarea>/i', $modalHtml, $mTa)) {
+                    $taVal = trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($mTa[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                    if ($taVal !== '') {
+                        $deficiencyNote = $taVal;
                     }
                 }
             }
@@ -541,11 +674,29 @@ class SvtxLmsService
                     $score += 30;
                 }
             }
-            if ($periodStart !== '' && preg_match('/Tiết\s*'.$periodStart.'\b/iu', $row['time_period'])) {
-                $score += 15;
+            if ($periodStart !== '') {
+                $pNum = (int) $periodStart;
+                $timeText = (string) ($row['time_period'] ?? '');
+                if (preg_match('/Tiết\s*'.$pNum.'\b/iu', $timeText) || preg_match('/\b'.$pNum.'\s*[-–→>]/u', $timeText)) {
+                    $score += 20;
+                } elseif (preg_match('/(\d{1,2})[:h](\d{2})/i', $timeText, $mHour)) {
+                    $hour = (int) $mHour[1];
+                    $sameShift = ($pNum >= 1 && $pNum <= 6 && $hour >= 6 && $hour < 12)
+                        || ($pNum >= 7 && $pNum <= 12 && $hour >= 12 && $hour < 17)
+                        || ($pNum >= 13 && $hour >= 17);
+                    if ($sameShift) {
+                        $score += 15;
+                    }
+                }
             }
 
-            if ($score > $bestScore) {
+            // Nếu 2 dòng khớp ngang điểm (cùng lớp/môn/GV trong ngày), ưu tiên dòng đã có kết quả chấm công trên SVTX
+            $rowAuditLower = mb_strtolower(trim((string) ($row['audit_result'] ?? '')), 'UTF-8');
+            $rowHasAudit = $rowAuditLower !== '' && ! str_contains($rowAuditLower, 'chưa chấm');
+            $bestAuditLower = $best !== null ? mb_strtolower(trim((string) ($best['audit_result'] ?? '')), 'UTF-8') : '';
+            $bestHasAudit = $bestAuditLower !== '' && ! str_contains($bestAuditLower, 'chưa chấm');
+
+            if ($score > $bestScore || ($score === $bestScore && $score > 0 && $rowHasAudit && ! $bestHasAudit)) {
                 $bestScore = $score;
                 $best = $row;
                 $best['_score'] = $score;
