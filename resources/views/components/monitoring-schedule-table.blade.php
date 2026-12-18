@@ -107,18 +107,18 @@
                 <div class="inline-flex flex-wrap items-center gap-1.5 max-w-full">
                     <button type="button"
                         @click="runBatchAutomation('meet_links')"
-                        :disabled="runningBatchTask !== null"
+                        :disabled="!!runningBatchTasks.meet_links"
                         class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-sky-200 bg-sky-50/80 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động tìm link Google Meet hàng loạt cho các lớp thiếu link ngày đang xem">
-                        <span x-text="runningBatchTask === 'meet_links' ? 'Đang lấy link...' : 'Lấy link'"></span>
+                        <span x-text="runningBatchTasks.meet_links ? 'Đang lấy link...' : 'Lấy link'"></span>
                     </button>
                     @if($module === 'online')
                     <button type="button"
                         @click="runBatchAutomation('svtx_audit')"
-                        :disabled="runningBatchTask !== null"
+                        :disabled="!!runningBatchTasks.svtx_audit"
                         class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-teal-200 bg-teal-50/80 px-2.5 py-1.5 text-xs font-medium text-teal-700 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
                         title="Tự động đồng bộ kết quả chấm công SVTX cho tất cả lớp TX ngày đang xem">
-                        <span x-text="runningBatchTask === 'svtx_audit' ? 'Đang đồng bộ...' : 'Đồng bộ'"></span>
+                        <span x-text="runningBatchTasks.svtx_audit ? 'Đang đồng bộ...' : 'Đồng bộ'"></span>
                     </button>
                     @endif
                 </div>

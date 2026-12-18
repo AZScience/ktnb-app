@@ -2916,10 +2916,13 @@ export function monitoringSchedulesPage(config) {
 
         isFetchingMeetLink: false,
         isFetchingSvtxAudit: false,
-        runningBatchTask: null,
+        runningBatchTasks: {
+            meet_links: false,
+            svtx_audit: false,
+        },
         async runBatchAutomation(taskKey) {
-            if (this.runningBatchTask) return;
-            this.runningBatchTask = taskKey;
+            if (this.runningBatchTasks[taskKey]) return;
+            this.runningBatchTasks = { ...this.runningBatchTasks, [taskKey]: true };
             const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
             try {
                 if (taskKey === 'meet_links') {
@@ -3089,7 +3092,7 @@ export function monitoringSchedulesPage(config) {
                     this.showToast(e.message || 'Lỗi khi chạy đồng bộ hàng loạt.', 'error');
                 }
             } finally {
-                this.runningBatchTask = null;
+                this.runningBatchTasks = { ...this.runningBatchTasks, [taskKey]: false };
             }
         },
         async fetchSvtxAuditInfo() {
