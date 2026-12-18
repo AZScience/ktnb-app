@@ -59,7 +59,18 @@ class SvtxLmsService
             }
             $pageData = $this->cachedSchedulePages[$dateKey];
             $rows = $pageData['rows'];
-            if (empty($rows)) {
+            $bestRow = ! empty($rows) ? $this->pickBestRow($rows, $criteria) : null;
+
+            // Nếu chưa thấy trên trang hiện tại (do phân trang hoặc filter ngày trên SVTX), thử tìm bằng Livewire tableSearch
+            if (! $bestRow && ! empty($pageData['snapshot']) && ! empty($pageData['csrf'])) {
+                $searched = $this->searchRowViaLivewire($client, $baseUrl, $pageData, $criteria);
+                if ($searched !== null) {
+                    $bestRow = $searched['row'];
+                    $pageData = $searched['pageData'];
+                }
+            }
+
+            if (empty($rows) && ! $bestRow) {
                 return [
                     'link' => null,
                     'score' => 0,
@@ -68,7 +79,6 @@ class SvtxLmsService
                 ];
             }
 
-            $bestRow = $this->pickBestRow($rows, $criteria);
             if (! $bestRow || empty($bestRow['vao_phong_url'])) {
                 return [
                     'link' => null,
@@ -148,11 +158,21 @@ class SvtxLmsService
             }
             $pageData = $this->cachedSchedulePages[$dateKey];
             $rows = $pageData['rows'];
-            if (empty($rows)) {
+            $bestRow = ! empty($rows) ? $this->pickBestRow($rows, $criteria) : null;
+
+            // Nếu chưa thấy trên trang hiện tại (do phân trang hoặc filter ngày trên SVTX), thử tìm bằng Livewire tableSearch
+            if (! $bestRow && ! empty($pageData['snapshot']) && ! empty($pageData['csrf'])) {
+                $searched = $this->searchRowViaLivewire($client, $baseUrl, $pageData, $criteria);
+                if ($searched !== null) {
+                    $bestRow = $searched['row'];
+                    $pageData = $searched['pageData'];
+                }
+            }
+
+            if (empty($rows) && ! $bestRow) {
                 return $this->auditError('Không có buổi học nào trên Cổng SVTX trong ngày đang xem.');
             }
 
-            $bestRow = $this->pickBestRow($rows, $criteria);
             if (! $bestRow) {
                 return $this->auditError('Không tìm thấy buổi học khớp lớp/học phần/giảng viên trên Cổng SVTX.');
             }
@@ -358,8 +378,54 @@ class SvtxLmsService
             }
         }
 
+        // Nếu SVTX đang hiển thị khác ngày yêu cầu (do Filament lọc ngày bằng Livewire property/tableFilters thay vì ?date=...)
+        // hoặc đang phân trang nhỏ -> tự động gửi Livewire update để chuyển đúng ngày & mở rộng số dòng/trang.
+        if ($snapshot !== null && $csrf !== '') {
+            $snapArr = json_decode($snapshot, true);
+            $snapData = is_array($snapArr['data'] ?? null) ? $snapArr['data'] : [];
+            $updates = [];
+
+            if ($isoDate !== '') {
+                $updates = array_merge($updates, $this->findDateUpdatePaths($snapData, $isoDate));
+            }
+
+            if (array_key_exists('tableRecordsPerPage', $snapData)) {
+                $perPage = $snapData['tableRecordsPerPage'];
+                if (is_numeric($perPage) && (int) $perPage < 50) {
+                    $updates['tableRecordsPerPage'] = 50;
+                }
+            }
+
+            if (! empty($updates)) {
+                $lwUpdated = $this->postLivewireUpdate($client, $baseUrl, $updateUri, $csrf, $snapshot, $updates);
+                if ($lwUpdated['html'] !== '') {
+                    $html = $lwUpdated['html'];
+                }
+                if ($lwUpdated['snapshot'] !== null) {
+                    $snapshot = $lwUpdated['snapshot'];
+                }
+            }
+        }
+
+        $rows = $this->parseScheduleRowsFromHtml($html);
+
+        return [
+            'rows' => $rows,
+            'csrf' => $csrf,
+            'update_uri' => $updateUri,
+            'snapshot' => $snapshot,
+        ];
+    }
+
+    /**
+     * Tách bảng lịch học SVTX từ HTML (dùng chung cho GET ban đầu và Livewire update).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function parseScheduleRowsFromHtml(string $html): array
+    {
         if (! preg_match('/<tbody[\s\S]*?<\/tbody>/i', $html, $tbodyMatch)) {
-            return ['rows' => [], 'csrf' => $csrf, 'update_uri' => $updateUri, 'snapshot' => $snapshot];
+            return [];
         }
 
         // Tự động nhận diện vị trí cột từ <thead> để không bị lệch khi Filament thêm/bớt cột
@@ -446,12 +512,151 @@ class SvtxLmsService
             ];
         }
 
+        return $rows;
+    }
+
+    /**
+     * Tìm kiếm trực tiếp trên bảng SVTX bằng Livewire tableSearch khi trang có nhiều dòng / phân trang.
+     *
+     * @param  array<string, mixed>  $pageData
+     * @param  array<string, mixed>  $criteria
+     * @return ?array{row: array<string, mixed>, pageData: array<string, mixed>}
+     */
+    private function searchRowViaLivewire(Client $client, string $baseUrl, array $pageData, array $criteria): ?array
+    {
+        $class = trim((string) ($criteria['class'] ?? ''));
+        $subject = trim((string) ($criteria['subject'] ?? ''));
+        $lecturer = trim((string) ($criteria['lecturer'] ?? ''));
+
+        $subjectCode = '';
+        if ($subject !== '' && preg_match('/\b(\d{6,})\b/', $subject, $mCode)) {
+            $subjectCode = $mCode[1];
+        }
+
+        $terms = array_values(array_filter(array_unique([$subjectCode, $class, $lecturer])));
+        if (empty($terms)) {
+            return null;
+        }
+
+        $currentSnapshot = (string) $pageData['snapshot'];
+        foreach (array_slice($terms, 0, 2) as $term) {
+            $lw = $this->postLivewireUpdate(
+                $client,
+                $baseUrl,
+                (string) $pageData['update_uri'],
+                (string) $pageData['csrf'],
+                $currentSnapshot,
+                ['tableSearch' => $term]
+            );
+            if ($lw['snapshot'] !== null) {
+                $currentSnapshot = $lw['snapshot'];
+            }
+            if ($lw['html'] === '') {
+                continue;
+            }
+            $searchedRows = $this->parseScheduleRowsFromHtml($lw['html']);
+            $best = $this->pickBestRow($searchedRows, $criteria);
+            if ($best !== null) {
+                return [
+                    'row' => $best,
+                    'pageData' => array_merge($pageData, [
+                        'rows' => $searchedRows,
+                        'snapshot' => $currentSnapshot,
+                    ]),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Gửi request cập nhật state (đổi ngày / mở rộng số dòng / tableSearch) lên Livewire endpoint của SVTX.
+     *
+     * @param  array<string, mixed>  $updates
+     * @return array{html: string, snapshot: ?string}
+     */
+    private function postLivewireUpdate(
+        Client $client,
+        string $baseUrl,
+        string $updateUri,
+        string $csrf,
+        string $snapshot,
+        array $updates,
+    ): array {
+        $updateUrl = str_starts_with($updateUri, 'http') ? $updateUri : $baseUrl.$updateUri;
+
+        $res = $client->post($updateUrl, [
+            'headers' => [
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'X-Livewire' => 'true',
+                'X-CSRF-TOKEN' => $csrf,
+            ],
+            'json' => [
+                '_token' => $csrf,
+                'components' => [[
+                    'snapshot' => $snapshot,
+                    'updates' => $updates,
+                    'calls' => [],
+                ]],
+            ],
+            'http_errors' => false,
+        ]);
+
+        if ($res->getStatusCode() >= 400) {
+            return ['html' => '', 'snapshot' => null];
+        }
+
+        $lwJson = json_decode((string) $res->getBody(), true);
+        $html = (string) ($lwJson['components'][0]['effects']['html'] ?? '');
+        $nextSnap = isset($lwJson['components'][0]['snapshot']) && is_string($lwJson['components'][0]['snapshot'])
+            ? $lwJson['components'][0]['snapshot']
+            : null;
+
         return [
-            'rows' => $rows,
-            'csrf' => $csrf,
-            'update_uri' => $updateUri,
-            'snapshot' => $snapshot,
+            'html' => $html,
+            'snapshot' => $nextSnap,
         ];
+    }
+
+    /**
+     * Dò đệ quy trong Livewire snapshot data mọi trường đang lưu ngày YYYY-MM-DD (hoặc tên chứa date/ngay)
+     * khác với $targetIsoDate để tạo mảng updates đúng dot-path của Livewire v3.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string>
+     */
+    private function findDateUpdatePaths(array $data, string $targetIsoDate, string $prefix = '', int $depth = 0): array
+    {
+        if ($depth > 4) {
+            return [];
+        }
+
+        $updates = [];
+        foreach ($data as $key => $val) {
+            if (! is_string($key) || str_starts_with($key, 'mounted')) {
+                continue;
+            }
+            $path = $prefix === '' ? $key : $prefix.'.'.$key;
+            $keyLower = strtolower($key);
+
+            // Livewire v3 bọc array dưới dạng tuple [assocArray, ['s' => 'arr']]
+            if (is_array($val) && array_key_exists(0, $val) && is_array($val[0]) && isset($val[1]['s'])) {
+                $val = $val[0];
+            }
+
+            if (is_string($val)) {
+                $trimmed = trim($val);
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) && $trimmed !== $targetIsoDate) {
+                    $updates[$path] = $targetIsoDate;
+                }
+            } elseif (is_array($val) && ($depth === 0 ? ($key === 'tableFilters' || str_contains($keyLower, 'date') || str_contains($keyLower, 'ngay') || str_contains($keyLower, 'filter')) : true)) {
+                $updates = array_merge($updates, $this->findDateUpdatePaths($val, $targetIsoDate, $path, $depth + 1));
+            }
+        }
+
+        return $updates;
     }
 
     /**
